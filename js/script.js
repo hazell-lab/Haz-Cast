@@ -1440,7 +1440,7 @@ function renderHourlyForecast() {
     return;
   }
 
-  const temps = hours.map((time, position) => hourly.temperature_2m[start + position]);
+  const temps = hours.map((_, position) => hourly.temperature_2m[start + position]);
   const low = Math.min(...temps);
   const high = Math.max(...temps);
   const range = high - low || 1;

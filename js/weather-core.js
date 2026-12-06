@@ -336,7 +336,6 @@
     localToMs,
     formatAge,
     formatDuration,
-    mixColor,
     tempColor,
     roundCoord,
     isValidCity,
