@@ -73,8 +73,6 @@ You can save places, revisit recent searches, use your current location, switch 
 ```
 Haz-Cast/
 ├── index.html
-├── css/
-│   └── style.css
 ├── case-study.html      # case study page
 ├── manifest.webmanifest # install details
 ├── sw.js                # offline support for the app files
