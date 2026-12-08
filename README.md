@@ -2,7 +2,7 @@
 
 A modern, responsive weather dashboard built with **HTML, CSS and vanilla JavaScript**. HazCast fetches real weather data from the Open-Meteo API, so no API key is needed.
 
-**[🔗 Live Demo](https://hazell-lab.github.io/Haz-Cast/)** · [Case study](https://hazell-lab.github.io/Haz-Cast/case-study.html) · [Source code](https://github.com/hazell-lab/Haz-Cast) · [Portfolio](https://hazimaqil-portfolio.netlify.app)
+**[🔗 Live Demo](https://hazell-lab.github.io/Haz-Cast/)** · [Case study](https://hazell-lab.github.io/Haz-Cast/case-study.html) · [Source code](https://github.com/hazell-lab/Haz-Cast) · [Portfolio](https://hazell-lab.github.io)
 
 ![HazCast weather dashboard](docs/screenshot.png)
 
@@ -157,6 +157,6 @@ No API key is required.
 
 Built by **Hazim Aqil**, Software Engineering student at the German-Malaysian Institute (GMI).
 
-- Portfolio: [hazimaqil-portfolio.netlify.app](https://hazimaqil-portfolio.netlify.app)
+- Portfolio: [hazell-lab.github.io](https://hazell-lab.github.io)
 - GitHub: [@hazell-lab](https://github.com/hazell-lab)
 - LinkedIn: [mdhazimaqil](https://www.linkedin.com/in/mdhazimaqil/)
