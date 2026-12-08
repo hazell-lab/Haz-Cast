@@ -38,7 +38,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+  <!-- loaded without blocking the first paint: text shows in the fallback font, then swaps -->
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet"></noscript>
 
   <!-- main styles -->
   <link rel="stylesheet" href="css/style.css">
@@ -419,7 +421,7 @@
     </div>
   </footer>
 
-  <script src="js/weather-core.js"></script>
-  <script src="js/script.js"></script>
+  <script src="js/weather-core.js" defer></script>
+  <script src="js/script.js" defer></script>
 </body>
 </html>

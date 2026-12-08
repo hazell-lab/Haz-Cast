@@ -194,6 +194,8 @@ let lastLoaded = 0;
 let refreshFailed = false;
 let activeHour = 0;
 let shownTemp = null;
+let groundShown = false;
+let groundPending = false;
 let dragIndex = -1;
 let alerts = { status: "idle", items: [] };
 
@@ -690,7 +692,6 @@ function applyData(city, data, air, source, loadedAt) {
   refreshFailed = false;
   loadingBox.hidden = true;
   skyContent.hidden = false;
-  weatherContent.hidden = false;
   updatePlaceLink(city);
 
   // alerts belong to one place, so clear them when the place changes
@@ -948,12 +949,38 @@ function renderWeather() {
     isDay: weatherData.current.is_day === 1
   };
 
+  // the sky first: it is all a phone shows at the start
   renderSky();
   renderCurrentWeather();
-  renderAlerts();
   renderFreshness();
   renderNotices();
   renderHorizon();
+  renderRecentSearches();
+
+  if (groundShown) {
+    renderGround();
+    return;
+  }
+
+  // the first time, let the browser paint the sky before it lays out the long page below it.
+  // hidden tabs skip animation frames, so a timer makes sure the rest still appears
+  if (!groundPending) {
+    groundPending = true;
+    requestAnimationFrame(() => setTimeout(showGround, 0));
+    setTimeout(showGround, 300);
+  }
+}
+
+function showGround() {
+  if (groundShown) return;
+  groundShown = true;
+  weatherContent.hidden = false;
+  renderGround();
+}
+
+// everything below the sky
+function renderGround() {
+  renderAlerts();
   renderDetails();
   renderNowcast();
   renderHourlyForecast();
@@ -961,7 +988,6 @@ function renderWeather() {
   renderAir();
   renderDaylight();
   renderFavorites();
-  renderRecentSearches();
 }
 
 // work out dawn, day, dusk or night from the sun times
