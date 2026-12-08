@@ -76,6 +76,8 @@ Haz-Cast/
 ├── case-study.html      # case study page
 ├── manifest.webmanifest # install details
 ├── sw.js                # offline support for the app files
+├── .github/workflows/
+│   └── tests.yml        # runs the tests on every push and pull request
 ├── package.json         # only for `npm test`, no dependencies
 ├── css/
 │   ├── style.css
@@ -115,6 +117,8 @@ The pure logic (unit conversion, weather codes, the rain nowcast, share links, r
 ```bash
 npm test
 ```
+
+GitHub Actions runs the same tests on Node 18 and 22 for every push to `main` and every pull request (`.github/workflows/tests.yml`).
 
 ## Lighthouse
 
