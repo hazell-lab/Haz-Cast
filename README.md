@@ -77,7 +77,7 @@ Haz-Cast/
 ├── manifest.webmanifest # install details
 ├── sw.js                # offline support for the app files
 ├── .github/workflows/
-│   └── tests.yml        # runs the tests on every push and pull request
+│   └── tests.yml        # runs the tests, then publishes main to github pages
 ├── package.json         # only for `npm test`, no dependencies
 ├── css/
 │   ├── style.css
@@ -118,7 +118,7 @@ The pure logic (unit conversion, weather codes, the rain nowcast, share links, r
 npm test
 ```
 
-GitHub Actions runs the same tests on Node 18 and 22 for every push to `main` and every pull request (`.github/workflows/tests.yml`).
+GitHub Actions runs the same tests on Node 18 and 22 for every push to `main` and every pull request (`.github/workflows/tests.yml`). When they pass on `main`, the same workflow publishes the site to GitHub Pages, so a push that breaks the tests never goes live. It only publishes the files the site serves, and it stops if a page points at a file that was left out.
 
 ## Lighthouse
 
