@@ -129,13 +129,13 @@ Measured on the live GitHub Pages site with Lighthouse 12.8 on 22 December 2026,
 
 | | Performance | Accessibility | Best practices | SEO |
 | --- | --- | --- | --- | --- |
-| App, desktop | 97 | 100 | 100 | 100 |
-| App, mobile | 74–86 | 100 | 100 | 100 |
+| App, desktop | 86–96 | 100 | 100 | 100 |
+| App, mobile | 63–76 | 100 | 100 | 100 |
 | Case study, mobile | 99–100 | 100 | 100 | 100 |
 
 On mobile the largest paint is the temperature, which waits for the live forecast, so the score moves with Open-Meteo's response time and varies from run to run. To keep that wait short, the page asks for the forecast before its scripts have loaded, paints the sky first and draws the sections below it a frame later, skips layout of sections that are off screen, and does not hold the first paint for the web font or the scripts.
 
-A local copy tested the same day, using the same weather API, scored 93–96 on mobile.
+The mobile score also swings between runs of the same code: one version, tested as a local copy, scored from 67 to 95 within a few minutes. In a slow run recorded in detail, most of the blocking time came from one 483 ms task that used 1 ms of processor time, so the browser was waiting rather than running the app's code. Lighthouse multiplies that wait by four to imitate a slow phone.
 
 ## API Setup
 
