@@ -123,15 +123,17 @@ GitHub Actions runs the same tests on Node 18 and 22 for every push to `main` an
 
 ## Lighthouse
 
-Measured on the live GitHub Pages site with Lighthouse 12.8 on 8 December 2026, three runs each (live API data):
+Measured on the live GitHub Pages site with Lighthouse 12.8 on 22 December 2026, five runs for the app on mobile and three for the others (live API data):
 
 | | Performance | Accessibility | Best practices | SEO |
 | --- | --- | --- | --- | --- |
-| App, desktop | 96–98 | 100 | 100 | 100 |
-| App, mobile | 86–94 | 100 | 100 | 100 |
-| Case study, mobile | 90–99 | 100 | 100 | 100 |
+| App, desktop | 97 | 100 | 100 | 100 |
+| App, mobile | 74–86 | 100 | 100 | 100 |
+| Case study, mobile | 99–100 | 100 | 100 | 100 |
 
 On mobile the largest paint is the temperature, which waits for the live forecast, so the score moves with Open-Meteo's response time and varies from run to run. To keep that wait short, the page asks for the forecast before its scripts have loaded, paints the sky first and draws the sections below it a frame later, skips layout of sections that are off screen, and does not hold the first paint for the web font or the scripts.
+
+A local copy tested the same day, using the same weather API, scored 93–96 on mobile.
 
 ## API Setup
 
