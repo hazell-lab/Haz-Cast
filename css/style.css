@@ -784,6 +784,11 @@ a {
   justify-content: center;
 }
 
+.language-btn {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
 .unit-toggle {
   display: inline-flex;
   height: 40px;
@@ -1651,6 +1656,15 @@ a {
   white-space: pre-line;
 }
 
+/* the visitor's own district or state in a warning */
+.alert-description mark {
+  padding: 0 0.15em;
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
 /* radar */
 .radar {
   position: relative;
@@ -1819,6 +1833,171 @@ a {
   margin-top: 8px;
   font-size: 0.8rem;
   color: var(--ink-soft);
+}
+
+/* best time outside: one row for each kind of weather, one column for each hour */
+.outside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: start;
+  gap: 20px clamp(24px, 5vw, 64px);
+}
+
+.outside-warning {
+  margin-top: 12px;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent);
+  font-size: 0.92rem;
+  max-width: 38ch;
+}
+
+.outside-warning a {
+  color: inherit;
+}
+
+.outside-grid {
+  display: grid;
+  grid-template-columns: max-content repeat(var(--hours), minmax(0, 1fr));
+  align-items: end;
+}
+
+.outside-label {
+  padding-right: 12px;
+  font-size: 0.8rem;
+  line-height: 22px;
+  color: var(--ink-soft);
+}
+
+.outside-cell {
+  display: flex;
+  align-items: flex-end;
+  height: 26px;
+  padding: 0 1px;
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.is-morning {
+  margin-left: 8px;
+}
+
+.outside-cell.is-best {
+  background: var(--rain-soft);
+}
+
+.outside-cell i {
+  width: 100%;
+  height: 0;
+}
+
+.outside-cell.level-1 i {
+  height: 7px;
+  background: var(--t-warm);
+}
+
+.outside-cell.level-2 i {
+  height: 14px;
+  background: var(--t-hot);
+}
+
+.outside-cell.level-3 i {
+  height: 22px;
+  background: var(--t-scorch);
+}
+
+.outside-hour {
+  width: 0;
+  margin-top: 6px;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+
+.outside-key {
+  margin-top: 10px;
+  font-size: 0.78rem;
+  color: var(--ink-faint);
+}
+
+/* saved places side by side */
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1rem;
+}
+
+.compare th,
+.compare td {
+  padding: 10px 12px 10px 0;
+  text-align: right;
+  font-weight: 400;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--rule);
+}
+
+.compare th:last-child,
+.compare td:last-child {
+  padding-right: 0;
+}
+
+.compare th:first-child {
+  width: 30%;
+  text-align: left;
+  white-space: normal;
+}
+
+.compare thead th {
+  padding-top: 0;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.compare strong {
+  font-weight: 600;
+}
+
+.compare-place {
+  min-height: 40px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.compare-place:hover {
+  text-decoration-color: currentColor;
+}
+
+.compare .is-current .compare-place {
+  font-weight: 700;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+
+.compare-now {
+  vertical-align: middle;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compare-now svg {
+  width: 24px;
+  height: 24px;
+}
+
+.compare-low {
+  color: var(--ink-soft);
+}
+
+.compare-rain {
+  color: var(--rain);
 }
 
 .hourly-legend {
@@ -2389,6 +2568,10 @@ a {
 
 /* tablet */
 @media (max-width: 860px) {
+  .outside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .nowcast {
     grid-template-columns: 1fr;
   }
@@ -2435,6 +2618,37 @@ a {
 
 /* mobile */
 @media (max-width: 640px) {
+  .compare-feels,
+  .compare-wind {
+    display: none;
+  }
+
+  .compare {
+    font-size: 0.92rem;
+  }
+
+  .compare th,
+  .compare td {
+    padding-right: 8px;
+  }
+
+  .compare thead th {
+    font-size: 0.72rem;
+  }
+
+  /* fit the name and all the buttons in one row */
+  .masthead-inner {
+    column-gap: 4px;
+  }
+
+  .controls {
+    gap: 0;
+  }
+
+  .unit-toggle {
+    padding: 0;
+  }
+
   .alerts {
     flex-direction: column;
     gap: 8px;
@@ -2461,6 +2675,11 @@ a {
   .sky-actions {
     width: 100%;
     justify-content: space-between;
+  }
+
+  /* its own row, so the two buttons stay side by side */
+  .freshness {
+    flex-basis: 100%;
   }
 
   .temp-number {
@@ -2584,6 +2803,13 @@ a {
     right: 0;
     width: 26px;
     text-align: left;
+  }
+}
+
+/* very narrow phones: the link keeps its name for screen readers */
+@media (max-width: 350px) {
+  .wordmark-text {
+    display: none;
   }
 }
 

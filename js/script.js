@@ -3,10 +3,9 @@
 // pure helpers live in weather-core.js so they can be tested
 const core = window.HazCore;
 const {
-  getWeatherInfo, signed, splitUnit, escapeHtml, getCityId, getWindDirection, getUvLevel,
-  getVisibilityLevel, localToMs, formatAge, formatDuration, tempColor, roundCoord, isValidCity,
-  getAqiLevel, getAqiPosition, getPollenLevel, findHourIndex, getNowcast, moveItem,
-  placeToQuery, getAlertSource, getMalaysianWarnings, weatherUrl, getForecastUrl, getStartCity, getWindUnit, getPressureUnit,
+  signed, splitUnit, escapeHtml, getCityId, localToMs, tempColor, roundCoord, isValidCity,
+  getAqiPosition, findHourIndex, getNowcast, moveItem,
+  placeToQuery, getAlertSource, getMalaysianWarnings, getForecastUrl, getPlacesUrl, getOutsideHours, getBestOutside, getStartCity, getWindUnit, getPressureUnit,
   formatPressureChange
 } = core;
 
@@ -46,6 +45,7 @@ const unitKey = "hazcast-unit";
 const windUnitKey = "hazcast-wind-unit";
 const pressureUnitKey = "hazcast-pressure-unit";
 const themeKey = "hazcast-theme";
+const languageKey = "hazcast-language";
 const cacheKey = "hazcast-cache";
 
 // the app used to be called skycast, so old saved data may use these keys
@@ -109,6 +109,7 @@ const radarPlay = document.getElementById("radar-play");
 const radarRange = document.getElementById("radar-range");
 const radarTime = document.getElementById("radar-time");
 const observedNote = document.getElementById("observed");
+const languageBtn = document.getElementById("language-btn");
 const detailsGrid = document.getElementById("details-grid");
 const windUnitSelect = document.getElementById("wind-unit");
 const pressureUnitSelect = document.getElementById("pressure-unit");
@@ -117,6 +118,13 @@ const nowcastNote = document.getElementById("nowcast-note");
 const nowcastText = document.getElementById("nowcast-text");
 const nowcastBars = document.getElementById("nowcast-bars");
 const nowcastAxis = document.getElementById("nowcast-axis");
+const outsideBlock = document.getElementById("outside-block");
+const outsideText = document.getElementById("outside-text");
+const outsideWarning = document.getElementById("outside-warning");
+const outsideGrid = document.getElementById("outside-grid");
+const outsideHours = document.getElementById("outside-hours");
+const compareBlock = document.getElementById("compare-block");
+const compareBody = document.getElementById("compare-body");
 const hourlyList = document.getElementById("hourly-list");
 const hourlyReadout = document.getElementById("hourly-readout");
 const dailyList = document.getElementById("daily-list");
@@ -136,6 +144,7 @@ let unit = "C";
 let savedWindUnit = null; // null until one is chosen, so wind follows the temperature unit
 let pressureUnit = "hpa";
 let theme = "light";
+let language = "en"; // or "ms", bahasa melayu
 let currentCity = null;
 let weatherData = null;
 let airData = null;
@@ -156,6 +165,93 @@ let groundPending = false;
 let dragIndex = -1;
 let alerts = { status: "idle", items: [] };
 let malaysiaAlerts = { list: null, time: 0, request: null };
+
+//  language
+
+// the text in the chosen language, with its {parts} filled in.
+// the malay texts are in words.js, listed by their english text
+function t(text, values) {
+  return core.fillText((language === "ms" && window.HazWords[text]) || text, values);
+}
+
+// dates and times follow the language too
+function locale(english) {
+  return language === "ms" ? "ms-MY" : english;
+}
+
+// the core helpers answer in english, these translate their answers
+function getWeatherInfo(code, isDay) {
+  const info = core.getWeatherInfo(code, isDay);
+  return { ...info, name: t(info.name) };
+}
+
+function getAqiLevel(aqi) {
+  const level = core.getAqiLevel(aqi);
+  return { name: t(level.name), note: t(level.note) };
+}
+
+const getWindDirection = (degrees) => t(core.getWindDirection(degrees));
+const getUvLevel = (uv) => t(core.getUvLevel(uv));
+const getVisibilityLevel = (meters) => t(core.getVisibilityLevel(meters));
+const getPollenLevel = (value) => t(core.getPollenLevel(value));
+const formatAge = (ms) => core.formatAge(ms, t);
+const formatDuration = (seconds) => core.formatDuration(seconds, t);
+
+// use the saved language, or malay when the browser prefers it
+function loadLanguage() {
+  const saved = readValue(languageKey);
+  const preferred = saved || (/^ms\b/i.test(navigator.language || "") ? "ms" : "en");
+
+  if (preferred === "ms") {
+    language = "ms";
+    translatePage();
+  }
+}
+
+// translate the fixed text in index.html.
+// each element keeps its english text, so it can change back
+function translatePage() {
+  document.documentElement.lang = language;
+  document.title = t("HazCast | Weather Dashboard");
+
+  document.querySelectorAll("[data-t]").forEach((element) => {
+    if (!element.dataset.t) element.dataset.t = element.textContent.trim().replace(/\s+/g, " ");
+    element.textContent = t(element.dataset.t);
+  });
+
+  document.querySelectorAll("[data-t-attr]").forEach((element) => {
+    const name = element.dataset.tAttr;
+    if (!element.dataset.tText) element.dataset.tText = element.getAttribute(name);
+    element.setAttribute(name, t(element.dataset.tText));
+  });
+
+  // the button offers the other language, in that language
+  const other = language === "ms" ? { code: "en", text: "EN", label: "EN, change to English" } : { code: "ms", text: "BM", label: "BM, tukar ke Bahasa Melayu" };
+  languageBtn.textContent = other.text;
+  languageBtn.lang = other.code;
+  languageBtn.setAttribute("aria-label", other.label);
+}
+
+function changeLanguage() {
+  language = language === "ms" ? "en" : "ms";
+  saveValue(languageKey, language);
+  translatePage();
+  applyTheme();
+  hideSuggestions();
+
+  if (radar.timer) radarPlay.textContent = t("Pause");
+  if (radar.layers.length > 0) showRadarFrame(radar.index);
+
+  if (!weatherData) {
+    renderFavorites();
+    return;
+  }
+
+  hideMessage();
+  renderWeather();
+  // malaysian warnings are written in both languages
+  if (alerts.source) loadAlerts(currentCity);
+}
 
 //  api
 
@@ -242,9 +338,9 @@ async function getWeather(city) {
 async function getAirQuality(city) {
   try {
     const url = `${airQualityUrl}?latitude=${city.latitude}&longitude=${city.longitude}`
-      + `&current=${airFields.join(",")}&timezone=auto`;
+      + `&current=${airFields.join(",")}&hourly=us_aqi&forecast_days=2&timezone=auto`;
     const data = await fetchJson(url);
-    return data.current || null;
+    return data.current ? { ...data.current, hourly: data.hourly } : null;
   } catch (error) {
     return null;
   }
@@ -255,26 +351,35 @@ async function getPlaceName(latitude, longitude) {
   try {
     const url = `${reverseGeocodeUrl}?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`;
     const data = await fetchJson(url);
+    const areas = (data.localityInfo && data.localityInfo.administrative) || [];
 
     return {
-      name: data.city || data.locality || "Your location",
+      name: data.city || data.locality || t("Your location"),
       country: data.countryName || "",
-      region: data.principalSubdivision || ""
+      region: data.principalSubdivision || "",
+      district: (areas.find((area) => area.adminLevel === 6) || {}).name || ""
     };
   } catch (error) {
-    return { name: "Your location", country: "", region: "" };
+    return { name: t("Your location"), country: "", region: "", district: "" };
   }
 }
 
 // make a simple city object from an api result
 function makeCity(result) {
-  return {
+  const city = {
     name: result.name,
     country: result.country || "",
     region: result.admin1 || "",
     latitude: result.latitude,
     longitude: result.longitude
   };
+
+  // malaysian warnings list districts
+  if (city.country === "Malaysia" && result.admin2) {
+    city.district = result.admin2.replace(/^(Daerah|Bahagian) /, "");
+  }
+
+  return city;
 }
 
 //  weather codes
@@ -330,29 +435,29 @@ function cityNowMs() {
 // format dates and times
 function getLocalDate(timezone) {
   const now = new Date();
-  const weekday = now.toLocaleDateString("en-US", { weekday: "long", timeZone: timezone });
-  const rest = now.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: timezone });
+  const weekday = now.toLocaleDateString(locale("en-US"), { weekday: "long", timeZone: timezone });
+  const rest = now.toLocaleDateString(locale("en-GB"), { day: "numeric", month: "long", timeZone: timezone });
   return `${weekday} ${rest}`;
 }
 
 function getLocalTime(timezone) {
-  return new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone });
+  return new Date().toLocaleTimeString(locale("en-US"), { hour: "numeric", minute: "2-digit", timeZone: timezone });
 }
 
 function formatHour(timeText) {
-  return new Date(timeText).toLocaleTimeString("en-US", { hour: "numeric" });
+  return new Date(timeText).toLocaleTimeString(locale("en-US"), { hour: "numeric" });
 }
 
 function formatClock(timeText) {
-  return new Date(timeText).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return new Date(timeText).toLocaleTimeString(locale("en-US"), { hour: "numeric", minute: "2-digit" });
 }
 
 function formatDayName(dateText) {
-  return new Date(`${dateText}T00:00`).toLocaleDateString("en-US", { weekday: "short" });
+  return new Date(`${dateText}T00:00`).toLocaleDateString(locale("en-US"), { weekday: "short" });
 }
 
 function formatDayDate(dateText) {
-  return new Date(`${dateText}T00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return new Date(`${dateText}T00:00`).toLocaleDateString(locale("en-GB"), { day: "numeric", month: "short" });
 }
 
 //  messages and loading
@@ -395,18 +500,18 @@ function showLoading(isLoading) {
 // turn an error into a friendly message
 function getErrorMessage(error) {
   if (error.message === "city not found") {
-    return "City not found. Try another location.";
+    return t("City not found. Try another location.");
   }
 
   if (error.message === "rate limit") {
-    return "Open-Meteo is getting too many requests right now. Please try again in a minute.";
+    return t("Open-Meteo is getting too many requests right now. Please try again in a minute.");
   }
 
   if (error.message === "network error" || !navigator.onLine) {
-    return "Unable to connect. Check your internet connection.";
+    return t("Unable to connect. Check your internet connection.");
   }
 
-  return "Weather data is currently unavailable. Please try again.";
+  return t("Weather data is currently unavailable. Please try again.");
 }
 
 //  local storage
@@ -541,7 +646,7 @@ async function searchCity(event) {
   const query = searchInput.value.trim();
 
   if (query === "") {
-    showError("Please type a city name.");
+    showError(t("Please type a city name."));
     return;
   }
 
@@ -614,7 +719,7 @@ async function showCityWeather(city, saveToRecent = true) {
     if (requestId !== latestRequest) return;
 
     if (cached) {
-      showMessage(`${getErrorMessage(error)} Showing saved data from ${formatAge(Date.now() - cached.savedAt)}.`, "error");
+      showMessage(`${getErrorMessage(error)} ${t("Showing saved data from {age}.", { age: formatAge(Date.now() - cached.savedAt) })}`, "error");
 
       if (saveToRecent) {
         addRecentSearch(city);
@@ -622,7 +727,7 @@ async function showCityWeather(city, saveToRecent = true) {
     } else if (!weatherData) {
       // nothing on screen yet, so offer a way to try again
       showError(getErrorMessage(error));
-      messageBox.insertAdjacentHTML("beforeend", ' <button class="message-retry" type="button">Try again</button>');
+      messageBox.insertAdjacentHTML("beforeend", ` <button class="message-retry" type="button">${t("Try again")}</button>`);
       messageBox.querySelector(".message-retry").addEventListener("click", () => showCityWeather(city, saveToRecent));
     } else {
       showError(getErrorMessage(error));
@@ -642,6 +747,7 @@ async function fillAir(city, airRequest, requestId) {
 
   airData = air;
   renderAir();
+  renderOutside();
   renderNotices();
   saveToCache(city, weatherData, airData);
 }
@@ -686,7 +792,7 @@ async function sharePlace() {
   if (!currentCity) return;
 
   const link = `${location.origin}${location.pathname}${placeToQuery(currentCity)}`;
-  const title = `${currentCity.name} weather on HazCast`;
+  const title = t("{city} weather on HazCast", { city: currentCity.name });
 
   if (navigator.share) {
     try {
@@ -699,9 +805,9 @@ async function sharePlace() {
 
   try {
     await navigator.clipboard.writeText(link);
-    showMessage("Link copied. Anyone who opens it sees this place.", "info");
+    showMessage(t("Link copied. Anyone who opens it sees this place."), "info");
   } catch (error) {
-    showMessage(`Copy this link to share: ${link}`, "info");
+    showMessage(t("Copy this link to share: {link}", { link }), "info");
   }
 }
 
@@ -725,6 +831,7 @@ async function refreshWeather() {
     saveToCache(city, data, airData);
     renderWeather();
     loadAlerts(city);
+    loadFavoriteTemps();
     refreshRadar();
   } catch (error) {
     console.log("could not refresh weather");
@@ -791,7 +898,7 @@ async function showSuggestions(query) {
       return;
     }
 
-    fillSuggestions(cities, "Suggestions", "i-pin");
+    fillSuggestions(cities, t("Suggestions"), "i-pin");
   } catch (error) {
     hideSuggestions();
   }
@@ -804,7 +911,7 @@ function showRecentInSearch() {
     return;
   }
 
-  fillSuggestions(recentSearches, "Recent searches", "i-history");
+  fillSuggestions(recentSearches, t("Recent searches"), "i-history");
 }
 
 function hideSuggestions() {
@@ -857,7 +964,7 @@ function handleSuggestionClick(event) {
 // use the browser location
 function getCurrentLocation() {
   if (!navigator.geolocation) {
-    showError("Your browser does not support geolocation. Search for a city instead.");
+    showError(t("Your browser does not support geolocation. Search for a city instead."));
     searchInput.focus();
     return;
   }
@@ -886,6 +993,10 @@ async function handleLocationSuccess(position) {
     longitude: longitude
   };
 
+  if (place.country === "Malaysia" && place.district) {
+    city.district = place.district;
+  }
+
   await showCityWeather(city);
 }
 
@@ -893,13 +1004,13 @@ function handleLocationError(error) {
   showLoading(false);
 
   if (error.code === 1) {
-    showError("Location permission was denied. You can still search for any city.");
+    showError(t("Location permission was denied. You can still search for any city."));
   } else if (error.code === 2) {
-    showError("Location is unavailable. Try searching for a city instead.");
+    showError(t("Location is unavailable. Try searching for a city instead."));
   } else if (error.code === 3) {
-    showError("Location request timed out. Please try again, or search for a city.");
+    showError(t("Location request timed out. Please try again, or search for a city."));
   } else {
-    showError("Could not get your location. Search for a city instead.");
+    showError(t("Could not get your location. Search for a city instead."));
   }
 
   searchInput.focus();
@@ -909,11 +1020,7 @@ function handleLocationError(error) {
 
 // show all weather sections
 function renderWeather() {
-  favoriteTemps[getCityId(currentCity)] = {
-    temp: weatherData.current.temperature_2m,
-    code: weatherData.current.weather_code,
-    isDay: weatherData.current.is_day === 1
-  };
+  favoriteTemps[getCityId(currentCity)] = getPlaceSummary(weatherData);
 
   // the sky first: it is all a phone shows at the start
   renderSky();
@@ -949,6 +1056,7 @@ function renderGround() {
   renderAlerts();
   renderDetails();
   renderNowcast();
+  renderOutside();
   renderHourlyForecast();
   renderDailyForecast();
   renderAir();
@@ -1026,8 +1134,11 @@ function renderCurrentWeather() {
   currentUnit.textContent = `°${unit}`;
   animateTemp(convertTemp(current.temperature_2m));
 
-  feelsLike.innerHTML = `Feels like <strong>${formatDeg(current.apparent_temperature)}</strong>`;
-  highLow.innerHTML = `High <strong>${formatDeg(daily.temperature_2m_max[0])}</strong> · Low <strong>${formatDeg(daily.temperature_2m_min[0])}</strong>`;
+  feelsLike.innerHTML = t("Feels like {temp}", { temp: `<strong>${formatDeg(current.apparent_temperature)}</strong>` });
+  highLow.innerHTML = t("High {high} · Low {low}", {
+    high: `<strong>${formatDeg(daily.temperature_2m_max[0])}</strong>`,
+    low: `<strong>${formatDeg(daily.temperature_2m_min[0])}</strong>`
+  });
   skySummary.textContent = buildSummary();
 
   updateClock();
@@ -1038,7 +1149,7 @@ function renderCurrentWeather() {
 function animateTemp(target) {
   const start = shownTemp;
   shownTemp = target;
-  currentTemp.setAttribute("aria-label", `${target} degrees ${unit === "C" ? "Celsius" : "Fahrenheit"}`);
+  currentTemp.setAttribute("aria-label", unit === "C" ? t("{temp} degrees Celsius", { temp: target }) : t("{temp} degrees Fahrenheit", { temp: target }));
 
   if (start === null || start === target || reducedMotion.matches) {
     currentTemp.textContent = signed(target);
@@ -1073,9 +1184,11 @@ function buildSummary() {
   const difference = convertTemp(current.apparent_temperature) - convertTemp(current.temperature_2m);
 
   if (difference >= 3) {
-    parts.push(`Humid air makes it feel ${difference}° warmer.`);
+    parts.push(t("Humid air makes it feel {degrees}° warmer.", { degrees: difference }));
   } else if (difference <= -3) {
-    parts.push(current.wind_speed_10m >= 15 ? `Wind makes it feel ${-difference}° colder.` : `It feels ${-difference}° colder.`);
+    parts.push(current.wind_speed_10m >= 15
+      ? t("Wind makes it feel {degrees}° colder.", { degrees: -difference })
+      : t("It feels {degrees}° colder.", { degrees: -difference }));
   }
 
   // rain in the next 12 hours
@@ -1090,17 +1203,17 @@ function buildSummary() {
   if (next.length > 0) {
     if (wet) {
       const dry = next.find((hour) => hour.chance < 30);
-      parts.push(dry ? `Should ease around ${formatHour(dry.time)}.` : "Likely to continue for the next 12 hours.");
+      parts.push(dry ? t("Should ease around {time}.", { time: formatHour(dry.time) }) : t("Likely to continue for the next 12 hours."));
     } else {
       const rain = next.find((hour) => hour.chance >= 60);
       const highest = Math.max(...next.map((hour) => hour.chance));
 
       if (rain) {
-        parts.push(`Rain likely from ${formatHour(rain.time)} (${rain.chance}%).`);
+        parts.push(t("Rain likely from {time} ({chance}%).", { time: formatHour(rain.time), chance: rain.chance }));
       } else if (highest < 20) {
-        parts.push("Dry for the next 12 hours.");
+        parts.push(t("Dry for the next 12 hours."));
       } else {
-        parts.push(`Low chance of rain in the next 12 hours, up to ${highest}%.`);
+        parts.push(t("Low chance of rain in the next 12 hours, up to {chance}%.", { chance: highest }));
       }
     }
   }
@@ -1114,7 +1227,7 @@ function updateClock() {
 
   const timezone = weatherData.timezone;
   currentDate.textContent = getLocalDate(timezone);
-  currentTime.textContent = `${getLocalTime(timezone)} local time`;
+  currentTime.textContent = t("{time} local time", { time: getLocalTime(timezone) });
 }
 
 // say whether the data is live or saved, and how old it is
@@ -1128,11 +1241,11 @@ function renderFreshness() {
   freshness.classList.toggle("is-saved", saved);
 
   if (dataSource === "saved") {
-    freshness.innerHTML = `Saved data · ${age} <button class="retry-btn" type="button" data-action="retry"><svg aria-hidden="true"><use href="#i-retry"/></svg>Retry</button>`;
+    freshness.innerHTML = `${t("Saved data · {age}", { age })} <button class="retry-btn" type="button" data-action="retry"><svg aria-hidden="true"><use href="#i-retry"/></svg>${t("Retry")}</button>`;
   } else if (refreshFailed || stale) {
-    freshness.innerHTML = `Updated ${age} · couldn't refresh <button class="retry-btn" type="button" data-action="retry"><svg aria-hidden="true"><use href="#i-retry"/></svg>Retry</button>`;
+    freshness.innerHTML = `${t("Updated {age} · couldn't refresh", { age })} <button class="retry-btn" type="button" data-action="retry"><svg aria-hidden="true"><use href="#i-retry"/></svg>${t("Retry")}</button>`;
   } else {
-    freshness.textContent = `Live · updated ${age}`;
+    freshness.textContent = t("Live · updated {age}", { age });
   }
 }
 
@@ -1154,16 +1267,16 @@ function renderNotices() {
   const nowcast = getNowcast(weatherData.minutely_15, cityNowMs());
 
   if (nowcast && nowcast.state === "starting") {
-    notes.push({ strong: false, text: `${getRainWord(nowcast.peak)} rain starting around ${formatClock(nowcast.startsAt)}` });
+    notes.push({ strong: false, text: t("{level} rain starting around {time}", { level: getRainWord(nowcast.peak), time: formatClock(nowcast.startsAt) }) });
   } else if (nowcast && nowcast.state === "stopping") {
-    notes.push({ strong: false, text: `Rain easing off around ${formatClock(nowcast.stopsAt)}` });
+    notes.push({ strong: false, text: t("Rain easing off around {time}", { time: formatClock(nowcast.stopsAt) }) });
   }
 
   // thunderstorms in the next 12 hours
   if (nowInfo.type !== "storm") {
     for (let i = start + 1; i <= start + 12 && i < hourly.time.length; i++) {
       if (hourly.weather_code[i] >= 95) {
-        notes.push({ strong: true, text: `Thunderstorms possible around ${formatHour(hourly.time[i])}` });
+        notes.push({ strong: true, text: t("Thunderstorms possible around {time}", { time: formatHour(hourly.time[i]) }) });
         break;
       }
     }
@@ -1172,31 +1285,36 @@ function renderNotices() {
   // heavy rain, 7.6 mm or more in an hour
   for (let i = start; i <= start + 12 && i < hourly.time.length; i++) {
     if ((hourly.precipitation[i] ?? 0) >= 7.6) {
-      const when = i === start ? "this hour" : `around ${formatHour(hourly.time[i])}`;
-      notes.push({ strong: true, text: `Heavy rain possible ${when}, ${formatRain(hourly.precipitation[i])} in an hour` });
+      const amount = formatRain(hourly.precipitation[i]);
+      notes.push({
+        strong: true,
+        text: i === start
+          ? t("Heavy rain possible this hour, {amount} in an hour", { amount })
+          : t("Heavy rain possible around {time}, {amount} in an hour", { time: formatHour(hourly.time[i]), amount })
+      });
       break;
     }
   }
 
   // strong gusts right now
   if ((current.wind_gusts_10m ?? 0) >= 50) {
-    notes.push({ strong: true, text: `Strong gusts up to ${formatWind(current.wind_gusts_10m)}` });
+    notes.push({ strong: true, text: t("Strong gusts up to {speed}", { speed: formatWind(current.wind_gusts_10m) }) });
   }
 
   // high uv while the sun is up
   if (current.is_day === 1 && (daily.uv_index_max[0] ?? 0) >= 8) {
-    notes.push({ strong: false, text: `${getUvLevel(daily.uv_index_max[0])} UV today, peaking at ${Math.round(daily.uv_index_max[0])}` });
+    notes.push({ strong: false, text: t("{level} UV today, peaking at {value}", { level: getUvLevel(daily.uv_index_max[0]), value: Math.round(daily.uv_index_max[0]) }) });
   }
 
   // unhealthy air
   if (airData && airData.us_aqi > 150) {
-    notes.push({ strong: true, text: `Unhealthy air, AQI ${Math.round(airData.us_aqi)}` });
+    notes.push({ strong: true, text: t("Unhealthy air, AQI {value}", { value: Math.round(airData.us_aqi) }) });
   }
 
   noticesList.innerHTML = notes.slice(0, 3).map((note) => `
     <li class="notice${note.strong ? " is-strong" : ""}">
       <svg aria-hidden="true"><use href="#i-alert"/></svg>
-      <span>${escapeHtml(note.text)} <small>· ${note.source ? escapeHtml(note.source) : "from the forecast"}</small></span>
+      <span>${escapeHtml(note.text)} <small>· ${note.source ? escapeHtml(note.source) : t("from the forecast")}</small></span>
     </li>
   `).join("");
 }
@@ -1249,10 +1367,10 @@ function renderHorizon() {
     done = `<path class="h-path-done" d="${donePoints.map((point, index) => `${index === 0 ? "M" : "L"}${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(" ")}"/>`;
     marker = `<circle class="h-sun-halo" cx="${sunX}" cy="${sunY}" r="14"/><circle class="h-sun" cx="${sunX}" cy="${sunY}" r="6"/>`;
     const hoursLeft = Math.max(0, (set - now) / 3600000);
-    spoken = `The sun is up. About ${Math.round(hoursLeft)} hours of daylight left.`;
+    spoken = t("The sun is up. About {hours} hours of daylight left.", { hours: Math.round(hoursLeft) });
   } else {
     marker = `<circle class="h-moon" cx="${nowX}" cy="${base + 12}" r="4"/>`;
-    spoken = now < rise ? "The sun has not risen yet." : "The sun has set.";
+    spoken = now < rise ? t("The sun has not risen yet.") : t("The sun has set.");
   }
 
   const riseText = formatClock(daily.sunrise[0]);
@@ -1267,12 +1385,12 @@ function renderHorizon() {
       ${done}
       <line class="h-line" x1="${nowX}" y1="${base - 6}" x2="${nowX}" y2="${base + 6}"/>
       ${marker}
-      <text x="${x1}" y="${base + 20}" text-anchor="middle"><tspan class="h-time">${riseText}</tspan>${narrow ? "" : " sunrise"}</text>
-      <text x="${x2}" y="${base + 20}" text-anchor="middle"><tspan class="h-time">${setText}</tspan>${narrow ? "" : " sunset"}</text>
+      <text x="${x1}" y="${base + 20}" text-anchor="middle"><tspan class="h-time">${riseText}</tspan>${narrow ? "" : ` ${t("sunrise")}`}</text>
+      <text x="${x2}" y="${base + 20}" text-anchor="middle"><tspan class="h-time">${setText}</tspan>${narrow ? "" : ` ${t("sunset")}`}</text>
     </svg>
   `;
 
-  horizonText.textContent = `Sunrise ${riseText}, sunset ${setText}. ${spoken}`;
+  horizonText.textContent = `${t("Sunrise {rise}, sunset {set}.", { rise: riseText, set: setText })} ${spoken}`;
 }
 
 // show the instrument readings
@@ -1296,57 +1414,61 @@ function renderDetails() {
     const change = current.pressure_msl - earlier;
 
     if (change >= 1) {
-      trend = `<span class="trend"><svg aria-hidden="true"><use href="#i-arrow"/></svg>Rising ${formatPressureChange(change, pressureUnit)} in 3 h</span>`;
+      trend = `<span class="trend"><svg aria-hidden="true"><use href="#i-arrow"/></svg>${t("Rising {amount} in 3 h", { amount: formatPressureChange(change, pressureUnit) })}</span>`;
     } else if (change <= -1) {
-      trend = `<span class="trend"><svg aria-hidden="true" style="transform: rotate(180deg)"><use href="#i-arrow"/></svg>Falling ${formatPressureChange(change, pressureUnit)} in 3 h</span>`;
+      trend = `<span class="trend"><svg aria-hidden="true" style="transform: rotate(180deg)"><use href="#i-arrow"/></svg>${t("Falling {amount} in 3 h", { amount: formatPressureChange(change, pressureUnit) })}</span>`;
     } else {
-      trend = "Steady over 3 h";
+      trend = t("Steady over 3 h");
     }
   }
 
   const windFrom = current.wind_direction_10m;
   const windNote = [
-    windFrom != null ? `From ${getWindDirection(windFrom)}` : "",
-    current.wind_gusts_10m != null ? `gusts ${formatWind(current.wind_gusts_10m)}` : ""
+    windFrom != null ? t("From {direction}", { direction: getWindDirection(windFrom) }) : "",
+    current.wind_gusts_10m != null ? t("gusts {speed}", { speed: formatWind(current.wind_gusts_10m) }) : ""
   ].filter(Boolean).join(", ");
+
+  const uvNote = uvMax != null
+    ? t("{level} now, peak {value} today", { level: getUvLevel(uvNow), value: Math.round(uvMax) })
+    : t("{level} now", { level: getUvLevel(uvNow) });
 
   const items = [
     {
-      label: "Humidity",
+      label: t("Humidity"),
       value: current.relative_humidity_2m != null ? `${current.relative_humidity_2m} %` : null,
       visual: `<span class="meter"><i style="--pos: ${current.relative_humidity_2m}%; --meter: var(--rain)"></i></span>`,
-      note: current.dew_point_2m != null ? `Dew point ${formatDeg(current.dew_point_2m)}` : ""
+      note: current.dew_point_2m != null ? t("Dew point {temp}", { temp: formatDeg(current.dew_point_2m) }) : ""
     },
     {
-      label: "Wind",
+      label: t("Wind"),
       value: current.wind_speed_10m != null ? formatWind(current.wind_speed_10m) : null,
       // the arrow points where the wind is blowing to
-      visual: windFrom != null ? `<span class="needle" role="img" aria-label="wind from the ${getWindDirection(windFrom)}"><svg aria-hidden="true" style="--deg: ${windFrom + 180}deg"><use href="#i-arrow"/></svg></span>` : "",
+      visual: windFrom != null ? `<span class="needle" role="img" aria-label="${t("wind from the {direction}", { direction: getWindDirection(windFrom) })}"><svg aria-hidden="true" style="--deg: ${windFrom + 180}deg"><use href="#i-arrow"/></svg></span>` : "",
       note: windNote
     },
     {
-      label: "Pressure",
+      label: t("Pressure"),
       value: current.pressure_msl != null ? core.formatPressure(current.pressure_msl, pressureUnit) : null,
       visual: "",
       note: trend
     },
     {
-      label: "Visibility",
+      label: t("Visibility"),
       value: visibility != null ? formatDistance(visibility) : null,
       visual: visibility != null ? `<span class="meter"><i style="--pos: ${Math.min(visibility / 200, 100)}%"></i></span>` : "",
       note: visibility != null ? getVisibilityLevel(visibility) : ""
     },
     {
-      label: "UV index",
+      label: t("UV index"),
       value: uvNow != null ? `${Math.round(uvNow)} ` : null,
       visual: uvNow != null ? `<span class="uv-scale"><i style="--pos: ${Math.min(uvNow / 12, 1) * 100}%"></i></span>` : "",
-      note: uvNow != null ? `${getUvLevel(uvNow)} now${uvMax != null ? `, peak ${Math.round(uvMax)} today` : ""}` : ""
+      note: uvNow != null ? uvNote : ""
     },
     {
-      label: "Rain today",
+      label: t("Rain today"),
       value: rainSum != null ? formatRain(rainSum) : null,
       visual: rainChance != null ? `<span class="meter"><i style="--pos: ${rainChance}%; --meter: var(--rain)"></i></span>` : "",
-      note: rainChance != null ? `Chance up to ${rainChance}% today` : ""
+      note: rainChance != null ? t("Chance up to {chance}% today", { chance: rainChance }) : ""
     }
   ];
 
@@ -1366,15 +1488,15 @@ function renderDetails() {
     `;
   }).join("");
 
-  observedNote.textContent = `Model data for ${formatClock(current.time)} local time`;
+  observedNote.textContent = t("Model data for {time} local time", { time: formatClock(current.time) });
 }
 
 // how heavy 15 minutes of rain is, using hourly rate bands
 function getRainWord(amount) {
   const rate = amount * 4;
-  if (rate < 2.5) return "Light";
-  if (rate < 7.6) return "Moderate";
-  return "Heavy";
+  const word = rate < 2.5 ? t("Light") : rate < 7.6 ? t("Moderate") : t("Heavy");
+  // in malay it comes after "hujan", so it does not start the sentence
+  return language === "ms" ? word.toLowerCase() : word;
 }
 
 // rain in the next two hours, 15 minutes at a time
@@ -1388,26 +1510,27 @@ function renderNowcast() {
   }
 
   nowcastBlock.hidden = false;
-  nowcastNote.textContent = "Model estimate in 15 minute steps, not radar";
+  nowcastNote.textContent = t("Model estimate in 15 minute steps, not radar");
 
   const last = nowcast.slots[nowcast.slots.length - 1];
   const amount = formatRain(nowcast.total);
 
   if (nowcast.state === "dry") {
-    nowcastText.innerHTML = `<strong>No rain expected</strong> through ${formatClock(last.to)}`;
+    nowcastText.innerHTML = `<strong>${t("No rain expected")}</strong> ${t("through {time}", { time: formatClock(last.to) })}`;
   } else if (nowcast.state === "starting") {
-    nowcastText.innerHTML = `<strong>${getRainWord(nowcast.peak)} rain from around ${formatClock(nowcast.startsAt)}</strong> about ${amount} in total`;
+    nowcastText.innerHTML = `<strong>${t("{level} rain from around {time}", { level: getRainWord(nowcast.peak), time: formatClock(nowcast.startsAt) })}</strong> ${t("about {amount} in total", { amount })}`;
   } else if (nowcast.state === "stopping") {
-    nowcastText.innerHTML = `<strong>Rain easing off around ${formatClock(nowcast.stopsAt)}</strong> about ${amount} still to fall`;
+    nowcastText.innerHTML = `<strong>${t("Rain easing off around {time}", { time: formatClock(nowcast.stopsAt) })}</strong> ${t("about {amount} still to fall", { amount })}`;
   } else {
-    nowcastText.innerHTML = `<strong>${getRainWord(nowcast.peak)} rain for the next two hours</strong> about ${amount} in total`;
+    nowcastText.innerHTML = `<strong>${t("{level} rain for the next two hours", { level: getRainWord(nowcast.peak) })}</strong> ${t("about {amount} in total", { amount })}`;
   }
 
   // bars scale to 10 mm an hour, square root so light rain still shows
   nowcastBars.innerHTML = nowcast.slots.map((slot, index) => {
     const height = Math.min(1, Math.sqrt((slot.amount * 4) / 10));
     const wet = slot.amount >= 0.1;
-    const label = `${index === 0 ? "Now" : formatClock(slot.from)} to ${formatClock(slot.to)}: ${wet ? formatRain(slot.amount) : "dry"}`;
+    const from = index === 0 ? t("Now") : formatClock(slot.from);
+    const label = `${t("{from} to {to}", { from, to: formatClock(slot.to) })}: ${wet ? formatRain(slot.amount) : t("dry")}`;
 
     return `
       <li class="nowcast-slot${wet ? " is-wet" : ""}" style="--h: ${height.toFixed(3)}">
@@ -1418,7 +1541,92 @@ function renderNowcast() {
   }).join("");
 
   const middle = nowcast.slots[Math.floor(nowcast.slots.length / 2)];
-  nowcastAxis.innerHTML = `<span>Now</span><span>${formatClock(middle.from)}</span><span>${formatClock(last.to)}</span>`;
+  nowcastAxis.innerHTML = `<span>${t("Now")}</span><span>${formatClock(middle.from)}</span><span>${formatClock(last.to)}</span>`;
+}
+
+// what makes an hour poor for going outside
+function getOutsideReason(name, hour) {
+  if (name === "rain") return hour.storm ? t("thunderstorms") : t("rain");
+  if (name === "heat") return hour.cold ? t("cold") : t("heat");
+  if (name === "uv") return t("strong sun");
+  if (name === "air") return t("poor air");
+  return t("strong wind");
+}
+
+// suggest when to go outside, and show why
+function renderOutside() {
+  if (!weatherData || !groundShown) return;
+
+  const hours = getOutsideHours(weatherData.hourly, airData && airData.hourly, getCurrentHourIndex());
+  const best = getBestOutside(hours);
+
+  outsideBlock.hidden = !best;
+  if (!best) return;
+
+  const first = best.hours[0];
+  const last = best.hours[best.hours.length - 1];
+  const today = weatherData.current.time.slice(0, 10);
+  const end = `${last.time.slice(0, 11)}${String(Number(last.time.slice(11, 13)) + 1).padStart(2, "0")}:00`;
+  const startsNow = first.index === getCurrentHourIndex();
+  const to = formatHour(end);
+  let when = "";
+
+  if (startsNow) when = t("Now until {time}", { time: to });
+  else if (first.time.startsWith(today)) when = t("Today, {from} to {to}", { from: formatHour(first.time), to });
+  else when = t("Tomorrow, {from} to {to}", { from: formatHour(first.time), to });
+
+  const reasons = [...new Set(best.hours.flatMap((hour) => hour.reasons.map((name) => getOutsideReason(name, hour))))].join(", ");
+  const facts = [
+    t("feels like {temp}", { temp: formatDeg(best.feels) }),
+    t("{chance}% chance of rain", { chance: best.chance }),
+    best.uv != null ? `UV ${Math.round(best.uv)}` : "",
+    best.aqi != null ? `AQI ${Math.round(best.aqi)}` : ""
+  ].filter(Boolean).join(", ");
+
+  if (best.level === 0) {
+    outsideText.innerHTML = `<strong>${when}</strong> ${t("At most: {facts}.", { facts })}`;
+  } else if (best.level === 1) {
+    outsideText.innerHTML = `<strong>${when}</strong> ${t("The best of the day, but watch for {reasons}.", { reasons })} ${t("At most: {facts}.", { facts })}`;
+  } else {
+    outsideText.innerHTML = `<strong>${t("No good time in the next 24 hours")}</strong> ${t("The least bad is {when}, with {reasons}.", { when: `${when.charAt(0).toLowerCase()}${when.slice(1)}`, reasons })}`;
+  }
+
+  // the forecast can look fine while an official warning is in force
+  const warned = alerts.status === "ok" && alerts.items.length > 0;
+  outsideWarning.hidden = !warned;
+  outsideWarning.innerHTML = warned ? t("There is an official alert for this place. {link} before you go.", { link: `<a href="#alerts-block">${t("Read it")}</a>` }) : "";
+
+  const rows = [["rain", t("Rain")], ["heat", hours.some((hour) => hour.cold) ? t("Cold") : t("Heat")], ["uv", "UV"], ["air", t("Air")], ["wind", t("Wind")]];
+  const shown = hours.some((hour) => hour.aqi != null) ? rows : rows.filter(([name]) => name !== "air");
+  // the hours skip the night, so the first one after it starts a new group
+  const isMorning = (hour) => hours.some((other) => other.index < hour.index) && !hours.some((other) => other.index === hour.index - 1);
+  let labelled = -4;
+  const inBest = (hour) => best.level < 2 && best.hours.includes(hour);
+
+  outsideGrid.style.setProperty("--hours", hours.length);
+  outsideGrid.innerHTML = shown.map(([name, label]) => `
+    <span class="outside-label">${label}</span>
+    ${hours.map((hour) => `<span class="outside-cell level-${hour.levels[name]}${inBest(hour) ? " is-best" : ""}${isMorning(hour) ? " is-morning" : ""}"><i></i></span>`).join("")}
+  `).join("") + `<span></span>${hours.map((hour, index) => {
+    // a label is about three hours wide, so leave room for the morning's and for the edge
+    const free = index - labelled >= 4 && index < hours.length - 2 && !hours.slice(index + 1, index + 4).some(isMorning);
+    const label = isMorning(hour) || free;
+    if (label) labelled = index;
+    return `<span class="outside-hour${isMorning(hour) ? " is-morning" : ""}">${label ? formatHour(hour.time) : ""}</span>`;
+  }).join("")}`;
+
+  const ratings = [t("Good"), t("Fair"), t("Poor"), t("Best avoided")];
+  outsideHours.innerHTML = hours.map((hour) => {
+    const why = hour.reasons.map((name) => getOutsideReason(name, hour)).join(", ");
+    return `<li>${formatHour(hour.time)}: ${ratings[hour.level]}${why ? `, ${why}` : ""}</li>`;
+  }).join("");
+}
+
+// wind speed and direction as words, for screen readers
+function describeWind(wind, windDir) {
+  return windDir != null
+    ? t("wind {speed} from {direction}", { speed: formatWind(wind), direction: getWindDirection(windDir) })
+    : t("wind {speed}", { speed: formatWind(wind) });
 }
 
 // show the next 24 hours as a temperature curve with rain and wind under it
@@ -1428,7 +1636,7 @@ function renderHourlyForecast() {
   const hours = hourly.time.slice(start, start + 24);
 
   if (hours.length === 0) {
-    hourlyList.innerHTML = '<p class="empty-text">Hourly forecast is not available.</p>';
+    hourlyList.innerHTML = `<p class="empty-text">${t("Hourly forecast is not available.")}</p>`;
     return;
   }
 
@@ -1447,7 +1655,7 @@ function renderHourlyForecast() {
     const index = start + position;
     const isDay = hourly.is_day[index] === 1;
     const info = getWeatherInfo(hourly.weather_code[index], isDay);
-    const label = position === 0 ? "Now" : formatHour(time);
+    const label = position === 0 ? t("Now") : formatHour(time);
     const chance = hourly.precipitation_probability[index];
     const wind = hourly.wind_speed_10m ? hourly.wind_speed_10m[index] : null;
     const windDir = hourly.wind_direction_10m ? hourly.wind_direction_10m[index] : null;
@@ -1457,8 +1665,8 @@ function renderHourlyForecast() {
       label,
       info.name,
       formatTemp(temps[position]),
-      chance != null ? `${chance}% chance of rain` : "",
-      wind != null ? `wind ${formatWind(wind)}${windDir != null ? ` from ${getWindDirection(windDir)}` : ""}` : ""
+      chance != null ? t("{chance}% chance of rain", { chance }) : "",
+      wind != null ? describeWind(wind, windDir) : ""
     ].filter(Boolean).join(", ");
 
     return `
@@ -1542,14 +1750,14 @@ function setActiveHour(position, scroll) {
   const amount = hourly.precipitation[index];
   const wind = hourly.wind_speed_10m ? hourly.wind_speed_10m[index] : null;
   const windDir = hourly.wind_direction_10m ? hourly.wind_direction_10m[index] : null;
-  const label = activeHour === 0 ? "This hour" : formatHour(hourly.time[index]);
+  const label = activeHour === 0 ? t("This hour") : formatHour(hourly.time[index]);
 
   const parts = [
     `<strong>${label}</strong>`,
     escapeHtml(info.name),
     `<strong>${formatDeg(hourly.temperature_2m[index])}</strong>`,
-    chance != null ? `rain ${chance}%${amount ? `, ${formatRain(amount)}` : ""}` : "",
-    wind != null ? `wind ${formatWind(wind)}${windDir != null ? ` ${getWindDirection(windDir)}` : ""}` : ""
+    chance != null ? `${t("rain {chance}%", { chance })}${amount ? `, ${formatRain(amount)}` : ""}` : "",
+    wind != null ? `${t("wind {speed}", { speed: formatWind(wind) })}${windDir != null ? ` ${getWindDirection(windDir)}` : ""}` : ""
   ].filter(Boolean);
 
   hourlyReadout.innerHTML = parts.join(" · ");
@@ -1588,7 +1796,7 @@ function renderDailyForecast() {
 
   dailyList.innerHTML = daily.time.map((date, index) => {
     const info = getWeatherInfo(daily.weather_code[index], true);
-    const dayName = index === 0 ? "Today" : formatDayName(date);
+    const dayName = index === 0 ? t("Today") : formatDayName(date);
     const chance = daily.precipitation_probability_max[index];
     const amount = daily.precipitation_sum ? daily.precipitation_sum[index] : null;
     const lowN = (lows[index] - weekLow) / range;
@@ -1600,7 +1808,13 @@ function renderDailyForecast() {
     const colorLow = tempColor(lows[index]);
     const colorHigh = tempColor(highs[index]);
 
-    const spoken = `${index === 0 ? "Today" : new Date(`${date}T00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}: ${info.name}, high ${formatTemp(highs[index])}, low ${formatTemp(lows[index])}${chance != null ? `, ${chance}% chance of rain` : ""}${amount ? `, ${formatRain(amount)}` : ""}`;
+    const fullDate = new Date(`${date}T00:00`).toLocaleDateString(locale("en-GB"), { weekday: "long", day: "numeric", month: "long" });
+    const spoken = `${index === 0 ? dayName : fullDate}: ${[
+      info.name,
+      t("high {high}, low {low}", { high: formatTemp(highs[index]), low: formatTemp(lows[index]) }),
+      chance != null ? t("{chance}% chance of rain", { chance }) : "",
+      amount ? formatRain(amount) : ""
+    ].filter(Boolean).join(", ")}`;
 
     return `
       <li class="day${index === 0 ? " is-today" : ""}" style="--lo: ${lowPct}%; --hi: ${highPct}%; --lo-n: ${lowN}; --hi-n: ${highN}; --bar: linear-gradient(to top, ${colorLow}, ${colorHigh}); --bar-x: linear-gradient(to right, ${colorLow}, ${colorHigh})">
@@ -1615,21 +1829,21 @@ function renderDailyForecast() {
         </span>
         <span class="day-rain" aria-hidden="true">
           <strong>${chance != null ? `${chance}%` : "–"}</strong>
-          ${amount ? formatRain(amount) : "dry"}
+          ${amount ? formatRain(amount) : t("dry")}
         </span>
         <span class="day-condition" aria-hidden="true">${info.name}</span>
       </li>
     `;
   }).join("");
 
-  dailyNote.textContent = `Week range ${formatDeg(weekLow)} to ${formatDeg(weekHigh)} · rain chance and amount`;
+  dailyNote.textContent = t("Week range {low} to {high} · rain chance and amount", { low: formatDeg(weekLow), high: formatDeg(weekHigh) });
 }
 
 // show air quality and pollen
 function renderAir() {
   if (!airData || airData.us_aqi == null) {
     airNote.textContent = "";
-    airPanel.innerHTML = '<p class="empty-text">Air quality data is not available for this place right now.</p>';
+    airPanel.innerHTML = `<p class="empty-text">${t("Air quality data is not available for this place right now.")}</p>`;
     return;
   }
 
@@ -1638,30 +1852,30 @@ function renderAir() {
   const rows = [
     ["PM2.5", airData.pm2_5],
     ["PM10", airData.pm10],
-    ["Ozone", airData.ozone],
-    ["Nitrogen dioxide", airData.nitrogen_dioxide]
+    [t("Ozone"), airData.ozone],
+    [t("Nitrogen dioxide"), airData.nitrogen_dioxide]
   ].filter((row) => row[1] != null);
 
   const pollen = [
-    ["Grass pollen", airData.grass_pollen],
-    ["Birch pollen", airData.birch_pollen],
-    ["Alder pollen", airData.alder_pollen],
-    ["Ragweed pollen", airData.ragweed_pollen]
+    [t("Grass pollen"), airData.grass_pollen],
+    [t("Birch pollen"), airData.birch_pollen],
+    [t("Alder pollen"), airData.alder_pollen],
+    [t("Ragweed pollen"), airData.ragweed_pollen]
   ].filter((row) => row[1] != null);
 
-  airNote.textContent = `US AQI · ${formatClock(airData.time)} local`;
+  airNote.textContent = t("US AQI · {time} local", { time: formatClock(airData.time) });
 
   airPanel.innerHTML = `
     <div class="air-top">
       <span class="air-index">${aqi}</span>
       <span class="air-level">${level.name}<small>${level.note}</small></span>
     </div>
-    <div class="aqi-scale" role="img" aria-label="air quality index ${aqi}, ${level.name}"><i style="--pos: ${getAqiPosition(aqi)}%"></i></div>
+    <div class="aqi-scale" role="img" aria-label="${t("air quality index {value}, {level}", { value: aqi, level: level.name })}"><i style="--pos: ${getAqiPosition(aqi)}%"></i></div>
     <dl class="data-rows">
       ${rows.map((row) => `<div class="data-row"><dt>${row[0]}</dt><dd>${Math.round(row[1])} <small>µg/m³</small></dd></div>`).join("")}
-      ${pollen.map((row) => `<div class="data-row"><dt>${row[0]}</dt><dd>${getPollenLevel(row[1])} <small>${Math.round(row[1])} grains/m³</small></dd></div>`).join("")}
+      ${pollen.map((row) => `<div class="data-row"><dt>${row[0]}</dt><dd>${getPollenLevel(row[1])} <small>${Math.round(row[1])} ${t("grains/m³")}</small></dd></div>`).join("")}
     </dl>
-    <p class="source-note">${pollen.length === 0 ? "Pollen counts are only available for Europe. " : ""}Modelled by CAMS through Open-Meteo, not a local sensor.</p>
+    <p class="source-note">${pollen.length === 0 ? `${t("Pollen counts are only available for Europe.")} ` : ""}${t("Modelled by CAMS through Open-Meteo, not a local sensor.")}</p>
   `;
 }
 
@@ -1670,7 +1884,7 @@ function renderDaylight() {
   const daily = weatherData.daily;
 
   if (!daily.sunrise[0] || !daily.sunset[0]) {
-    daylightPanel.innerHTML = '<p class="empty-text">Sunrise and sunset times are not available.</p>';
+    daylightPanel.innerHTML = `<p class="empty-text">${t("Sunrise and sunset times are not available.")}</p>`;
     return;
   }
 
@@ -1684,7 +1898,10 @@ function renderDaylight() {
   let change = "";
   if (tomorrow != null) {
     const minutes = Math.round((tomorrow - length) / 60);
-    change = minutes === 0 ? "About the same tomorrow" : `${Math.abs(minutes)} min ${minutes > 0 ? "longer" : "shorter"} tomorrow`;
+    const count = Math.abs(minutes);
+
+    if (minutes === 0) change = t("About the same tomorrow");
+    else change = minutes > 0 ? t("{count} min longer tomorrow", { count }) : t("{count} min shorter tomorrow", { count });
   }
 
   // the whole local day as a band: night, daylight, night, with a marker for now
@@ -1697,17 +1914,17 @@ function renderDaylight() {
   const isUp = progress > 0 && progress < 1;
 
   daylightPanel.innerHTML = `
-    <div class="light-band" role="img" aria-label="daylight is ${share}% of today, from ${formatClock(daily.sunrise[0])} to ${formatClock(daily.sunset[0])}" style="--rise: ${risePct}%; --set: ${setPct}%; --now: ${nowPct}%">
+    <div class="light-band" role="img" aria-label="${t("daylight is {share}% of today, from {rise} to {set}", { share, rise: formatClock(daily.sunrise[0]), set: formatClock(daily.sunset[0]) })}" style="--rise: ${risePct}%; --set: ${setPct}%; --now: ${nowPct}%">
       <span class="light-day"></span>
       <span class="light-now${isUp ? " is-up" : ""}"></span>
     </div>
     <div class="light-scale" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-    <p class="light-share"><strong>${share}%</strong> of today is daylight</p>
+    <p class="light-share">${t("{share} of today is daylight", { share: `<strong>${share}%</strong>` })}</p>
     <dl class="data-rows">
-      <div class="data-row"><dt>Sunrise</dt><dd>${formatClock(daily.sunrise[0])}</dd></div>
-      <div class="data-row"><dt>Sunset</dt><dd>${formatClock(daily.sunset[0])}</dd></div>
-      <div class="data-row"><dt>Daylight</dt><dd>${formatDuration(length)}${change ? ` <small>· ${change}</small>` : ""}</dd></div>
-      ${daily.sunrise[1] ? `<div class="data-row"><dt>Sunrise tomorrow</dt><dd>${formatClock(daily.sunrise[1])}</dd></div>` : ""}
+      <div class="data-row"><dt>${t("Sunrise")}</dt><dd>${formatClock(daily.sunrise[0])}</dd></div>
+      <div class="data-row"><dt>${t("Sunset")}</dt><dd>${formatClock(daily.sunset[0])}</dd></div>
+      <div class="data-row"><dt>${t("Daylight")}</dt><dd>${formatDuration(length)}${change ? ` <small>· ${change}</small>` : ""}</dd></div>
+      ${daily.sunrise[1] ? `<div class="data-row"><dt>${t("Sunrise tomorrow")}</dt><dd>${formatClock(daily.sunrise[1])}</dd></div>` : ""}
     </dl>
   `;
 }
@@ -1925,7 +2142,7 @@ async function loadMalaysiaAlerts(city) {
     saved.time = Date.now();
   }
 
-  return getMalaysianWarnings(saved.list, city, Date.now());
+  return getMalaysianWarnings(saved.list, city, Date.now(), language, t);
 }
 
 // get official alerts from the service that covers this place
@@ -1957,41 +2174,46 @@ async function loadAlerts(city) {
 
   renderAlerts();
   renderNotices();
+  renderOutside();
 }
 
 // what to say when nothing matches this place
 function getNoAlertsText(link) {
   if (alerts.source !== "malaysia") {
-    return "No active National Weather Service alerts for this point.";
+    return t("No active National Weather Service alerts for this point.");
   }
 
   const elsewhere = alerts.elsewhere
-    ? ` ${alerts.elsewhere} active elsewhere in Malaysia, <a href="${link}" target="_blank" rel="noopener">see met.gov.my</a>.`
+    ? ` ${t("{count} active elsewhere in Malaysia", { count: alerts.elsewhere })}, <a href="${link}" target="_blank" rel="noopener">${t("see {site}", { site: "met.gov.my" })}</a>.`
     : "";
 
-  return `${alerts.state ? `No active MET Malaysia warning names ${alerts.state}.` : "No active MET Malaysia warnings."}${elsewhere}`;
+  const none = alerts.state
+    ? t("No active MET Malaysia warning names {state}.", { state: alerts.state })
+    : t("No active MET Malaysia warnings.");
+
+  return `${none}${elsewhere}`;
 }
 
 // show alerts, or say plainly why there are none
 function renderAlerts() {
-  const place = currentCity ? escapeHtml(currentCity.country || currentCity.name) : "this place";
+  const place = currentCity ? escapeHtml(currentCity.country || currentCity.name) : t("this place");
 
   if (alerts.status === "unsupported") {
-    alertsBody.innerHTML = `<p class="alerts-line">Not available for ${place}. HazCast only reads official alerts for the US and Malaysia, so check your national weather service for warnings.</p>`;
+    alertsBody.innerHTML = `<p class="alerts-line">${t("Not available for {place}. HazCast only reads official alerts for the US and Malaysia, so check your national weather service for warnings.", { place })}</p>`;
     return;
   }
 
   const source = alertSources[alerts.source];
 
   if (alerts.status === "idle" || alerts.status === "loading" || !source) {
-    alertsBody.innerHTML = `<p class="alerts-line">Checking ${source ? source.name : "official alerts"}…</p>`;
+    alertsBody.innerHTML = `<p class="alerts-line">${t("Checking {source}…", { source: source ? source.name : t("official alerts") })}</p>`;
     return;
   }
 
   const link = source.link(currentCity);
 
   if (alerts.status === "error") {
-    alertsBody.innerHTML = `<p class="alerts-line"><span>Could not reach ${source.name}. <a href="${link}" target="_blank" rel="noopener">Check ${source.site}</a> for alerts.</span></p>`;
+    alertsBody.innerHTML = `<p class="alerts-line"><span>${t("Could not reach {source}.", { source: source.name })} <a href="${link}" target="_blank" rel="noopener">${t("Check {site} for alerts", { site: source.site })}</a>.</span></p>`;
     return;
   }
 
@@ -2002,30 +2224,34 @@ function renderAlerts() {
 
   // without a state every warning is listed, so say that they may be for somewhere else
   const unsure = alerts.source === "malaysia" && !alerts.state
-    ? '<p class="alerts-line">HazCast does not know which state this is, so these are all the warnings for Malaysia.</p>'
+    ? `<p class="alerts-line">${t("HazCast does not know which state this is, so these are all the warnings for Malaysia.")}</p>`
     : "";
   const timezone = weatherData ? weatherData.timezone : undefined;
 
   alertsBody.innerHTML = `${unsure}<ul class="alerts-list">${alerts.items.map((alert) => {
     const until = alert.ends
-      ? new Date(alert.ends).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: timezone })
+      ? new Date(alert.ends).toLocaleString(locale("en-US"), { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: timezone })
       : "";
-    const when = until ? `until ${until}` : alert.endsNote;
+    const when = until ? t("until {time}", { time: until }) : alert.endsNote;
+    // the warning keeps the language it was written in, which may not be the page's
+    const lang = ` lang="${alert.language || "en"}"`;
+    const description = escapeHtml(alert.description);
+    const mark = escapeHtml(alert.mark || "");
 
     return `
       <li class="alert-item${/extreme|severe/i.test(alert.severity) ? " is-severe" : ""}">
         <details>
           <summary>
             <svg aria-hidden="true"><use href="#i-alert"/></svg>
-            <strong>${escapeHtml(alert.event)}</strong>
+            <strong${lang}>${escapeHtml(alert.event)}</strong>
             ${when ? `<span>${escapeHtml(when)}</span>` : ""}
           </summary>
           <div class="alert-text">
-            ${alert.headline ? `<p><strong>${escapeHtml(alert.headline)}</strong></p>` : ""}
+            ${alert.headline ? `<p${lang}><strong>${escapeHtml(alert.headline)}</strong></p>` : ""}
             ${alert.area ? `<p class="alert-area">${escapeHtml(alert.area)}</p>` : ""}
-            ${alert.description ? `<p class="alert-description">${escapeHtml(alert.description)}</p>` : ""}
-            ${alert.instruction ? `<p class="alert-description">${escapeHtml(alert.instruction)}</p>` : ""}
-            <p class="alert-source">Issued by ${escapeHtml(alert.sender)}. <a href="${link}" target="_blank" rel="noopener">Full details on ${source.site}</a></p>
+            ${alert.description ? `<p class="alert-description"${lang}>${mark ? description.replaceAll(mark, `<mark>${mark}</mark>`) : description}</p>` : ""}
+            ${alert.instruction ? `<p class="alert-description"${lang}>${escapeHtml(alert.instruction)}</p>` : ""}
+            <p class="alert-source">${t("Issued by {source}.", { source: escapeHtml(alert.sender) })} <a href="${link}" target="_blank" rel="noopener">${t("Full details on {site}", { site: source.site })}</a></p>
           </div>
         </details>
       </li>
@@ -2082,7 +2308,7 @@ async function openRadar() {
 
   radar.opening = true;
   radarBtn.disabled = true;
-  radarBtn.textContent = "Loading radar…";
+  radarBtn.textContent = t("Loading radar…");
 
   try {
     if (!window.L) {
@@ -2122,9 +2348,9 @@ async function openRadar() {
 
     radarStart.hidden = false;
     radarControls.hidden = true;
-    radarStart.querySelector("p").textContent = "Could not load the radar. Check your connection and try again.";
+    radarStart.querySelector("p").textContent = t("Could not load the radar. Check your connection and try again.");
     radarBtn.disabled = false;
-    radarBtn.textContent = "Try again";
+    radarBtn.textContent = t("Try again");
   } finally {
     radar.opening = false;
   }
@@ -2136,7 +2362,7 @@ async function loadRadarFrames() {
   const past = data && data.radar && Array.isArray(data.radar.past) ? data.radar.past : [];
 
   if (!data.host || past.length === 0) {
-    radarTime.textContent = "No radar frames available right now.";
+    radarTime.textContent = t("No radar frames available right now.");
     return;
   }
 
@@ -2172,13 +2398,12 @@ function showRadarFrame(index) {
   if (next && !radar.map.hasLayer(next)) next.addTo(radar.map);
 
   const time = new Date(radar.frames[index].time * 1000);
-  const clock = time.toLocaleTimeString("en-US", {
+  const clock = time.toLocaleTimeString(locale("en-US"), {
     hour: "numeric",
     minute: "2-digit",
     timeZone: weatherData ? weatherData.timezone : undefined
   });
-  const minutesAgo = Math.round((Date.now() - time.getTime()) / 60000);
-  const label = `${clock} local time, ${minutesAgo < 1 ? "just now" : `${minutesAgo} min ago`}`;
+  const label = `${t("{time} local time", { time: clock })}, ${formatAge(Date.now() - time.getTime())}`;
 
   radarTime.textContent = label;
   radarRange.setAttribute("aria-valuetext", label);
@@ -2187,7 +2412,7 @@ function showRadarFrame(index) {
 function playRadar() {
   if (radar.timer || radar.layers.length < 2) return;
 
-  radarPlay.textContent = "Pause";
+  radarPlay.textContent = t("Pause");
   radarPlay.setAttribute("aria-pressed", "true");
   radar.timer = setInterval(() => {
     if (document.hidden) return;
@@ -2198,7 +2423,7 @@ function playRadar() {
 function stopRadar() {
   clearInterval(radar.timer);
   radar.timer = null;
-  radarPlay.textContent = "Play";
+  radarPlay.textContent = t("Play");
   radarPlay.setAttribute("aria-pressed", "false");
 }
 
@@ -2292,6 +2517,7 @@ function changeWindUnit() {
     renderNotices();
     renderDetails();
     renderHourlyForecast();
+    renderCompare();
   }
 }
 
@@ -2317,10 +2543,10 @@ function applyTheme() {
 
   if (theme === "dark") {
     themeBtn.innerHTML = '<svg aria-hidden="true"><use href="#g-sun"/></svg>';
-    themeBtn.setAttribute("aria-label", "switch to light mode");
+    themeBtn.setAttribute("aria-label", t("switch to light mode"));
   } else {
     themeBtn.innerHTML = '<svg aria-hidden="true"><use href="#g-moon"/></svg>';
-    themeBtn.setAttribute("aria-label", "switch to dark mode");
+    themeBtn.setAttribute("aria-label", t("switch to dark mode"));
   }
 }
 
@@ -2343,7 +2569,7 @@ function toggleFavorite() {
 
 function addFavorite(city) {
   if (favorites.length >= maxFavorites) {
-    showError(`You can save up to ${maxFavorites} places.`);
+    showError(t("You can save up to {count} places.", { count: maxFavorites }));
     return;
   }
 
@@ -2370,7 +2596,7 @@ function updateFavoriteButton() {
 
   favoriteBtn.classList.toggle("saved", saved);
   favoriteBtn.setAttribute("aria-pressed", saved);
-  favoriteBtn.innerHTML = `<svg aria-hidden="true"><use href="#i-pin"/></svg>${saved ? "Saved" : "Save place"}`;
+  favoriteBtn.innerHTML = `<svg aria-hidden="true"><use href="#i-pin"/></svg>${saved ? t("Saved") : t("Save place")}`;
 }
 
 // is this the place on screen
@@ -2378,10 +2604,67 @@ function isCurrent(city) {
   return currentCity !== null && getCityId(city) === getCityId(currentCity);
 }
 
+// the few values the place list and the comparison show
+function getPlaceSummary(data) {
+  const { current, daily } = data;
+
+  return {
+    temp: current.temperature_2m,
+    feels: current.apparent_temperature,
+    code: current.weather_code,
+    isDay: current.is_day === 1,
+    wind: current.wind_speed_10m,
+    windFrom: current.wind_direction_10m,
+    high: daily.temperature_2m_max[0],
+    low: daily.temperature_2m_min[0],
+    chance: daily.precipitation_probability_max[0],
+    uv: daily.uv_index_max[0]
+  };
+}
+
+// saved places side by side
+function renderCompare() {
+  const ready = favorites.filter((city) => favoriteTemps[getCityId(city)]);
+
+  compareBlock.hidden = ready.length < 2;
+  if (ready.length < 2) return;
+
+  const show = (value, format) => (value == null ? "--" : format(value));
+
+  compareBody.innerHTML = ready.map((city) => {
+    const place = favoriteTemps[getCityId(city)];
+    const info = getWeatherInfo(place.code, place.isDay);
+    const current = isCurrent(city);
+
+    return `
+      <tr${current ? ' class="is-current"' : ""}>
+        <th scope="row"><button class="compare-place" type="button" data-index="${favorites.indexOf(city)}"${current ? ' aria-current="true"' : ""}>${escapeHtml(city.name)}</button></th>
+        <td><span class="compare-now">${glyph(info.glyph, "", info.name)}<strong>${show(place.temp, formatDeg)}</strong></span></td>
+        <td class="compare-feels">${show(place.feels, formatDeg)}</td>
+        <td><strong>${show(place.high, formatDeg)}</strong> <span class="compare-low">${show(place.low, formatDeg)}</span></td>
+        <td class="compare-rain">${show(place.chance, (chance) => `${chance}%`)}</td>
+        <td class="compare-wind">${show(place.wind, formatWind)} ${show(place.windFrom, getWindDirection)}</td>
+        <td>${show(place.uv, Math.round)}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function handleCompareClick(event) {
+  const button = event.target.closest("button");
+  const city = button && favorites[Number(button.dataset.index)];
+
+  if (!city) return;
+  showCityWeather(city);
+  window.scrollTo({ top: 0, behavior: reducedMotion.matches ? "auto" : "smooth" });
+}
+
 // show saved places
 function renderFavorites() {
+  renderCompare();
+
   if (favorites.length === 0) {
-    favoritesList.innerHTML = '<li class="places-empty">Save a place to keep it here.</li>';
+    favoritesList.innerHTML = `<li class="places-empty">${t("Save a place to keep it here.")}</li>`;
     return;
   }
 
@@ -2402,7 +2685,7 @@ function renderFavorites() {
           <span class="city-name">${name}</span>
           <span class="city-temp">${tempText}</span>
         </button>
-        <button class="city-remove" type="button" data-action="remove" data-index="${index}" aria-label="remove ${name} from saved places">
+        <button class="city-remove" type="button" data-action="remove" data-index="${index}" aria-label="${t("remove {place} from saved places", { place: name })}">
           <svg aria-hidden="true"><use href="#i-close"/></svg>
         </button>
       </li>
@@ -2410,23 +2693,21 @@ function renderFavorites() {
   }).join("");
 }
 
-// get the current temperature for every saved place
+// get the weather for every saved place, in one request
 async function loadFavoriteTemps() {
-  const requests = favorites.map(async (city) => {
-    try {
-      const url = `${weatherUrl}?latitude=${city.latitude}&longitude=${city.longitude}&current=temperature_2m,weather_code,is_day`;
-      const data = await fetchJson(url);
-      favoriteTemps[getCityId(city)] = {
-        temp: data.current.temperature_2m,
-        code: data.current.weather_code,
-        isDay: data.current.is_day === 1
-      };
-    } catch (error) {
-      console.log("could not load temperature for", city.name);
-    }
-  });
+  const cities = [...favorites];
+  if (cities.length === 0) return;
 
-  await Promise.all(requests);
+  try {
+    // one place comes back on its own, more come back as a list
+    const places = [].concat(await fetchJson(getPlacesUrl(cities)));
+    places.forEach((data, index) => {
+      favoriteTemps[getCityId(cities[index])] = getPlaceSummary(data);
+    });
+  } catch (error) {
+    console.log("could not load the saved places");
+  }
+
   renderFavorites();
 }
 
@@ -2454,7 +2735,7 @@ function moveFavorite(from, to) {
   favorites = moveItem(favorites, from, to);
   saveFavorites();
   renderFavorites();
-  placesStatus.textContent = `${favorites[to].name} moved to position ${to + 1} of ${favorites.length}`;
+  placesStatus.textContent = t("{place} moved to position {position} of {count}", { place: favorites[to].name, position: to + 1, count: favorites.length });
   return true;
 }
 
@@ -2633,6 +2914,8 @@ function setupEventListeners() {
   windUnitSelect.addEventListener("change", changeWindUnit);
   pressureUnitSelect.addEventListener("change", changePressureUnit);
   themeBtn.addEventListener("click", toggleTheme);
+  languageBtn.addEventListener("click", changeLanguage);
+  compareBody.addEventListener("click", handleCompareClick);
   favoriteBtn.addEventListener("click", toggleFavorite);
   shareBtn.addEventListener("click", sharePlace);
   radarBtn.addEventListener("click", openRadar);
@@ -2665,7 +2948,7 @@ function setupEventListeners() {
   window.addEventListener("online", refreshWeather);
   window.addEventListener("offline", () => {
     if (weatherData) {
-      showMessage("You're offline. The weather shown is the last data loaded.", "info");
+      showMessage(t("You're offline. The weather shown is the last data loaded."), "info");
     }
   });
 
@@ -2686,6 +2969,7 @@ function setupEventListeners() {
 // start the app
 function init() {
   moveOldData();
+  loadLanguage();
   loadUnit();
   loadTheme();
   loadFavorites();

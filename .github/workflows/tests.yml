@@ -30,8 +30,23 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - run: npm test
 
+  # search, units, languages, warnings, offline mode and accessibility in a real browser
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # chrome is already on this machine
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run test:browser
+
   deploy:
-    needs: test
+    needs: [test, browser]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

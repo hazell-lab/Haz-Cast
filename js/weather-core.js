@@ -49,6 +49,11 @@
     };
   }
 
+  // fill the {parts} of a text. the app passes its own version that translates first
+  function fillText(text, values = {}) {
+    return text.replace(/\{(\w+)\}/g, (part, key) => (key in values ? values[key] : part));
+  }
+
   // use a real minus sign for temperatures below zero
   function signed(number) {
     return number < 0 ? `−${Math.abs(number)}` : `${number}`;
@@ -109,23 +114,23 @@
   }
 
   // "3 min ago", "2 h ago"
-  function formatAge(ms) {
+  function formatAge(ms, t = fillText) {
     const minutes = Math.round(ms / 60000);
 
-    if (minutes < 1) return "just now";
-    if (minutes < 60) return `${minutes} min ago`;
+    if (minutes < 1) return t("just now");
+    if (minutes < 60) return t("{count} min ago", { count: minutes });
 
     const hours = Math.round(minutes / 60);
-    if (hours < 48) return `${hours} h ago`;
+    if (hours < 48) return t("{count} h ago", { count: hours });
 
-    return `${Math.round(hours / 24)} days ago`;
+    return t("{count} days ago", { count: Math.round(hours / 24) });
   }
 
   // "12 h 4 min"
-  function formatDuration(seconds) {
+  function formatDuration(seconds, t = fillText) {
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.round((seconds % 3600) / 60);
-    return `${hours} h ${minutes} min`;
+    return t("{hours} h {minutes} min", { hours, minutes });
   }
 
   // mix between two hex colors
@@ -329,6 +334,7 @@
     params.set("place", city.name);
     if (city.region) params.set("region", city.region);
     if (city.country) params.set("country", city.country);
+    if (city.district) params.set("district", city.district);
     params.set("lat", String(roundCoord(city.latitude)));
     params.set("lon", String(roundCoord(city.longitude)));
     return `?${params.toString()}`;
@@ -345,13 +351,17 @@
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
     if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
 
-    return {
+    const place = {
       name,
       region: (params.get("region") || "").slice(0, 80),
       country: (params.get("country") || "").slice(0, 80),
       latitude: roundCoord(latitude),
       longitude: roundCoord(longitude)
     };
+
+    // only malaysian places have one
+    const district = (params.get("district") || "").slice(0, 80);
+    return district ? { ...place, district } : place;
   }
 
   const weatherUrl = "https://api.open-meteo.com/v1/forecast";
@@ -383,7 +393,9 @@
     "visibility",
     "wind_speed_10m",
     "wind_direction_10m",
-    "pressure_msl"
+    "pressure_msl",
+    "apparent_temperature",
+    "uv_index"
   ];
 
   const dailyFields = [
@@ -431,6 +443,105 @@
     return latitude > 18 && latitude < 72 && longitude > -180 && longitude < -65;
   }
 
+  // the forecast for the saved places, all in one request
+  function getPlacesUrl(cities) {
+    return `${weatherUrl}?latitude=${cities.map((city) => city.latitude).join(",")}&longitude=${cities.map((city) => city.longitude).join(",")}`
+      + "&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m"
+      + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max"
+      + "&timezone=auto&forecast_days=1";
+  }
+
+  // how much each kind of weather gets in the way outside:
+  // 0 is fine, 1 is worth knowing, 2 is poor, 3 is best avoided
+  const outsideLimits = {
+    // chance of rain in percent. heavier rain and storms are added below
+    rain: [40, 70, 101],
+    // feels like, in celsius: the caution and danger levels of the us heat index
+    heat: [32, 36, 39.4],
+    // uv index: the high, very high and extreme levels of the who
+    uv: [6, 8, 11],
+    // us aqi: unhealthy for sensitive groups, unhealthy, very unhealthy
+    air: [101, 151, 201],
+    // wind in km/h
+    wind: [30, 40, 62]
+  };
+
+  const getOutsideLevel = (value, limits) => limits.filter((limit) => value >= limit).length;
+
+  // rate the next 24 hours for going outside, from 6 am to 10 pm.
+  // returns null when the forecast is an older saved one without the needed values
+  function getOutsideHours(hourly, airHourly, start) {
+    if (!hourly || !hourly.apparent_temperature || !hourly.uv_index) return null;
+
+    const hours = [];
+
+    for (let i = start; i < start + 24 && i < hourly.time.length; i++) {
+      const clock = Number(hourly.time[i].slice(11, 13));
+      const feels = hourly.apparent_temperature[i];
+      if (clock < 6 || clock >= 22 || feels == null) continue;
+
+      // rain is given for the hour before each time, so this hour's rain is in the next value.
+      // take the worse of the two, so this never looks better than the hourly forecast
+      const worse = (list) => Math.max(list[i] ?? 0, list[i + 1] ?? 0);
+      const chance = worse(hourly.precipitation_probability);
+      const amount = worse(hourly.precipitation);
+      const storm = [hourly.weather_code[i], hourly.weather_code[i + 1]].some((code) => code >= 95);
+      const airIndex = airHourly ? airHourly.time.indexOf(hourly.time[i]) : -1;
+      const aqi = airIndex === -1 ? null : airHourly.us_aqi[airIndex];
+      const uv = hourly.uv_index[i];
+      const cold = feels <= -15 ? 3 : feels <= -5 ? 2 : feels <= 2 ? 1 : 0;
+
+      const levels = {
+        rain: storm || amount >= 7.6 ? 3 : Math.max(getOutsideLevel(chance, outsideLimits.rain), amount >= 1 ? 2 : 0),
+        heat: Math.max(getOutsideLevel(feels, outsideLimits.heat), cold),
+        uv: getOutsideLevel(uv ?? 0, outsideLimits.uv),
+        air: getOutsideLevel(aqi ?? 0, outsideLimits.air),
+        wind: getOutsideLevel(hourly.wind_speed_10m[i] ?? 0, outsideLimits.wind)
+      };
+
+      const level = Math.max(...Object.values(levels));
+
+      hours.push({
+        index: i, time: hourly.time[i], level, levels, feels, chance, uv, aqi, storm,
+        cold: cold > 0,
+        reasons: Object.keys(levels).filter((name) => level > 0 && levels[name] === level)
+      });
+    }
+
+    return hours;
+  }
+
+  // the longest run of the best rated hours, the earliest one when two are as long
+  function getBestOutside(hours) {
+    if (!hours || hours.length === 0) return null;
+
+    const level = Math.min(...hours.map((hour) => hour.level));
+    let best = [];
+    let run = [];
+
+    hours.forEach((hour) => {
+      const follows = run.length > 0 && run[run.length - 1].index === hour.index - 1;
+      if (hour.level !== level) run = [];
+      else run = follows ? [...run, hour] : [hour];
+      if (run.length > best.length) best = run;
+    });
+
+    const highest = (name) => {
+      const values = best.map((hour) => hour[name]).filter((value) => value != null);
+      return values.length > 0 ? Math.max(...values) : null;
+    };
+
+    return {
+      level,
+      hours: best,
+      feels: highest("feels"),
+      chance: highest("chance"),
+      uv: highest("uv"),
+      aqi: highest("aqi"),
+      reasons: [...new Set(best.flatMap((hour) => hour.reasons))]
+    };
+  }
+
   // which official alert service covers a place, or null
   function getAlertSource(city) {
     if (/^malaysia$/i.test((city.country || "").trim())) return "malaysia";
@@ -475,10 +586,38 @@
     ));
   }
 
+  // make the spellings of a district comparable: "Daerah Johor Baharu" is "Johor Bahru"
+  function cleanDistrict(name) {
+    return String(name || "")
+      .toLowerCase()
+      .replace(/^(daerah|bahagian)\s+|\s+(district|division)$/g, "")
+      .replace(/\b(baharu|bharu|baru)\b/g, "bahru")
+      .replace(/temerluh/g, "temerloh")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  // the districts a warning lists in brackets after a state: "Terengganu (Marang and Dungun)".
+  // empty when the state is also named without a list, because then all of it may be meant
+  function getListedDistricts(text, state) {
+    const pattern = new RegExp(`${malaysianStates[state].source}\\s*(\\([^)]*\\))?`, "gi");
+    const lists = [];
+
+    for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+      const list = match[match.length - 1];
+      if (!list || !list.startsWith("(")) return [];
+      lists.push(list.slice(1, -1));
+    }
+
+    return lists.join(",").split(/,|;|&|\band\b|\bdan\b/i).map((name) => name.trim()).filter(Boolean);
+  }
+
   // pick the met malaysia warnings that matter for one place.
   // when the state or the area is unclear the warning is kept, hiding a real one would be worse
-  function getMalaysianWarnings(list, city, nowMs) {
+  function getMalaysianWarnings(list, city, nowMs, language = "en", t = fillText) {
     const state = getMalaysianState(city);
+    // a district is often named after its main town, so the place name counts too
+    const homes = [city.district, city.name].map(cleanDistrict).filter(Boolean);
     const merged = new Map();
 
     list.forEach((entry) => {
@@ -508,32 +647,47 @@
     });
 
     const all = [...merged.values()].map(({ title, text, entry, ends }) => {
+      const issue = entry.warning_issue || {};
       const heading = String(entry.heading_en || "");
       const states = getWarnedStates(`${title} ${heading} ${text}`);
+      const named = Boolean(state) && states.includes(state);
       const sea = /\bseas?\b|\bwaters\b|\bmarine\b/i.test(`${title} ${heading}`);
       const end = ends.size === 1 ? [...ends][0] : NaN;
+      const malay = language === "ms" && issue.title_bm && entry.text_bm;
+      const shownText = String(malay ? entry.text_bm : text);
+
+      const districts = named && !sea ? getListedDistricts(text, state) : [];
+      const home = districts.find((district) => homes.includes(cleanDistrict(district)));
       let area = "";
 
-      if (state && states.includes(state)) {
-        area = sea
-          ? `For the sea off ${state}. The text says which waters.`
-          : `Names ${state}. The text says which districts.`;
+      if (home) {
+        area = t("Names your district, {place}.", { place: home });
+      } else if (named && sea) {
+        area = t("For the sea off {state}. The text says which waters.", { state });
+      } else if (districts.length > 0 && city.district) {
+        area = t("Names parts of {state}, but {district} is not in its list of districts.", { state, district: city.district });
+      } else if (named) {
+        area = t("Names {state}. Check the text for the exact area.", { state });
       } else if (states.length === 0) {
-        area = "The text does not name a state HazCast knows, so this is shown for all of Malaysia.";
+        area = t("The text does not name a state HazCast knows, so this is shown for all of Malaysia.");
       }
 
       return {
-        event: title,
+        event: String(malay ? issue.title_bm : title),
         severity: /\b(danger|severe|red)\b/i.test(`${title} ${heading}`) ? "severe" : "",
         // the heading gives the highest level anywhere in the text, which may not be the level here
         headline: "",
         area,
         // put each numbered part on its own line
-        description: text.replace(/\s+(?=SECTION [A-Z]:|\d+\) [A-Z])/g, "\n"),
-        instruction: String(entry.instruction_en || ""),
+        description: shownText.replace(/\s+(?=(?:SECTION|SEKSYEN) [A-Z]:|\d+\) [A-Z])/g, "\n"),
+        instruction: String((malay ? entry.instruction_bm : entry.instruction_en) || ""),
+        // the name to point out in the text
+        mark: home || (named ? (shownText.match(malaysianStates[state]) || [""])[0] : ""),
         ends: Number.isNaN(end) ? null : new Date(end).toISOString(),
-        endsNote: ends.size > 1 ? "several end times" : "",
+        endsNote: ends.size > 1 ? t("several end times") : "",
         sender: "MET Malaysia",
+        language: malay ? "ms" : "en",
+        home: Boolean(home),
         sea,
         states
       };
@@ -541,7 +695,8 @@
 
     const items = all
       .filter((item) => !state || item.states.length === 0 || item.states.includes(state))
-      .sort((a, b) => Number(a.sea) - Number(b.sea));
+      // the visitor's own district first, warnings at sea last
+      .sort((a, b) => Number(b.home) - Number(a.home) || Number(a.sea) - Number(b.sea));
 
     return { state, items, elsewhere: all.length - items.length };
   }
@@ -568,6 +723,8 @@
     convertTemp,
     getAlertSource,
     getMalaysianState,
+    fillText,
+    cleanDistrict,
     getMalaysianWarnings,
     getWindUnit,
     getPressureUnit,
@@ -584,6 +741,9 @@
     isInUsCoverage,
     weatherUrl,
     getForecastUrl,
+    getPlacesUrl,
+    getOutsideHours,
+    getBestOutside,
     getStartCity
   };
 

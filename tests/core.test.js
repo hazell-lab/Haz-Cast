@@ -290,3 +290,180 @@ test("the early forecast request stays quiet when the place is broken", () => {
   assert.deepEqual(runEarlyRequest("?place=X&lat=abc&lon=1", {}), []);
   assert.deepEqual(runEarlyRequest("", { "hazcast-recent": "not json" }), []);
 });
+
+// what the malay version needs
+const words = require("../js/words.js");
+const readFile = (name) => fs.readFileSync(path.join(__dirname, "..", name), "utf8");
+const inMalay = (text, values) => core.fillText(words[text] || `missing: ${text}`, values);
+
+test("every text in the app has a malay version", () => {
+  const used = new Set();
+
+  // t("...") in the code
+  for (const name of ["js/script.js", "js/weather-core.js"]) {
+    for (const match of readFile(name).matchAll(/\bt\(("(?:[^"\\]|\\.)*")/g)) used.add(JSON.parse(match[1]));
+  }
+
+  // marked text and labels in the page
+  const page = readFile("index.html");
+  const decode = (text) => text.replace(/&amp;/g, "&").trim().replace(/\s+/g, " ");
+  for (const match of page.matchAll(/<[^>]*\sdata-t(?=[\s>])[^>]*>([^<]*)</g)) used.add(decode(match[1]));
+  for (const match of page.matchAll(/<[^>]*\sdata-t-attr="([^"]+)"[^>]*>/g)) {
+    used.add(decode(match[0].match(new RegExp(`\\s${match[1]}="([^"]*)"`))[1]));
+  }
+
+  // answers from the core helpers
+  Object.keys(core.weatherCodes).forEach((code) => used.add(core.getWeatherInfo(code, true).name));
+  used.add(core.getWeatherInfo(1234, true).name);
+  for (let degrees = 0; degrees < 360; degrees += 45) used.add(core.getWindDirection(degrees));
+  [0, 4, 6, 9, 12].forEach((uv) => used.add(core.getUvLevel(uv)));
+  [500, 2000, 8000, 20000].forEach((meters) => used.add(core.getVisibilityLevel(meters)));
+  [0, 10, 50, 100, 300].forEach((grains) => used.add(core.getPollenLevel(grains)));
+  [20, 80, 120, 180, 250, 400].forEach((aqi) => {
+    used.add(core.getAqiLevel(aqi).name);
+    used.add(core.getAqiLevel(aqi).note);
+  });
+
+  assert.ok(used.size > 150, "the search for texts found too few");
+  assert.deepEqual([...used].filter((text) => !words[text]), [], "texts without a malay version");
+  assert.deepEqual(Object.keys(words).filter((text) => !used.has(text)), [], "malay texts nothing uses");
+});
+
+test("malay texts keep the same {parts}", () => {
+  const parts = (text) => (text.match(/\{\w+\}/g) || []).sort().join();
+  Object.entries(words).forEach(([english, malay]) => assert.equal(parts(malay), parts(english), english));
+});
+
+test("the page has no text left outside the translation", () => {
+  const body = readFile("index.html").split("<body>")[1]
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<svg[\s\S]*?<\/svg>/g, "")
+    .replace(/<script[\s\S]*?<\/script>/g, "");
+  // names, units and the button that is in the other language
+  const same = ["HazCast", "°C", "°F", "BM", "·", "--", "City", "km/h", "mph", "m/s", "hPa", "inHg", "mmHg", "Open-Meteo",
+    "RainViewer", "US National Weather Service", "MET Malaysia", "data.gov.my", "CC BY 4.0", "GitHub", ".", "(", ",", ")."];
+  const left = [...body.matchAll(/<([^>]*)>([^<]+)/g)]
+    .filter((match) => !/\sdata-t(?=[\s]|$)/.test(match[1]))
+    .map((match) => match[2].trim())
+    .filter((text) => text && !same.includes(text));
+
+  assert.deepEqual(left, []);
+});
+
+test("text parts are filled in and unknown ones are left alone", () => {
+  assert.equal(core.fillText("{a} of {b}", { a: 0 }), "0 of {b}");
+  assert.equal(core.formatAge(5 * 60000, inMalay), "5 minit lalu");
+  assert.equal(core.formatDuration(43440, inMalay), "12 jam 4 minit");
+});
+
+test("a warning that names the visitor's district says so and comes first", () => {
+  const list = [
+    warning("Heavy Rain Warning", "Heavy rain is expected over Terengganu (Besut and Setiu)."),
+    storm
+  ];
+  const get = (place) => core.getMalaysianWarnings(list, { region: "Terengganu", country: "Malaysia", ...place }, noon).items;
+
+  const inDungun = get({ name: "Kerteh", district: "Dungun" });
+  assert.equal(inDungun[0].event, "Thunderstorms Warning");
+  assert.match(inDungun[0].area, /your district, Dungun/);
+  assert.equal(inDungun[0].mark, "Dungun");
+  assert.match(inDungun[1].area, /Dungun is not in its list/);
+
+  // the name of the place is enough when it is also the district
+  assert.match(get({ name: "Marang" })[0].area, /your district, Marang/);
+  // without a district the app cannot say it is not listed
+  assert.match(get({ name: "Somewhere" })[0].area, /Check the text/);
+});
+
+test("different spellings of a district match", () => {
+  assert.equal(core.cleanDistrict("Daerah Johor Baharu"), core.cleanDistrict("Johor Bahru"));
+  assert.equal(core.cleanDistrict("Bahagian Kuching"), "kuching");
+  assert.equal(core.cleanDistrict("Temerluh"), core.cleanDistrict("Temerloh"));
+  assert.notEqual(core.cleanDistrict("Kuala Nerus"), core.cleanDistrict("Kuala Terengganu"));
+});
+
+test("malay warnings use met malaysia's own malay text", () => {
+  const malay = {
+    ...storm,
+    warning_issue: { ...storm.warning_issue, title_bm: "Amaran Ribut Petir" },
+    text_bm: "Ribut petir dijangka di negeri Terengganu (Hulu Terengganu, Marang dan Dungun)."
+  };
+  const place = { name: "Marang", region: "Terengganu", country: "Malaysia" };
+  const [item] = core.getMalaysianWarnings([malay], place, noon, "ms", inMalay).items;
+
+  assert.equal(item.event, "Amaran Ribut Petir");
+  assert.equal(item.language, "ms");
+  assert.match(item.description, /dijangka/);
+  assert.equal(item.area, "Menyebut daerah anda, Marang.");
+
+  // english text is better than nothing
+  const [fallback] = core.getMalaysianWarnings([storm], place, noon, "ms", inMalay).items;
+  assert.equal(fallback.event, "Thunderstorms Warning");
+  assert.equal(fallback.language, "en");
+});
+
+test("share links keep the district", () => {
+  const place = { name: "Shah Alam", region: "Selangor", country: "Malaysia", district: "Petaling", latitude: 3.07, longitude: 101.52 };
+  assert.deepEqual(core.getStartCity(core.placeToQuery(place), []), place);
+});
+
+// two days of calm, mild hours to change in each test
+function makeHours(changes = {}) {
+  const time = [];
+  for (const day of ["2026-12-22", "2026-12-23"]) {
+    for (let hour = 0; hour < 24; hour++) time.push(`${day}T${String(hour).padStart(2, "0")}:00`);
+  }
+  const fill = (value) => time.map(() => value);
+  const hourly = {
+    time, apparent_temperature: fill(27), uv_index: fill(1), precipitation_probability: fill(5),
+    precipitation: fill(0), weather_code: fill(1), wind_speed_10m: fill(8)
+  };
+  Object.entries(changes).forEach(([name, values]) => Object.entries(values).forEach(([i, value]) => { hourly[name][i] = value; }));
+  return hourly;
+}
+
+test("best time outside skips the night and the bad hours", () => {
+  // hot from 11 to 16, rain from 17, asked at 9 in the morning
+  const heat = Object.fromEntries([11, 12, 13, 14, 15, 16].map((i) => [i, 40]));
+  const rain = Object.fromEntries([17, 18, 19, 20, 21, 22].map((i) => [i, 80]));
+  const hours = core.getOutsideHours(makeHours({ apparent_temperature: heat, precipitation_probability: rain }), null, 9);
+
+  assert.ok(hours.every((hour) => hour.time.slice(11, 13) >= "06" && hour.time.slice(11, 13) < "22"));
+  assert.deepEqual(hours.find((hour) => hour.index === 12).reasons, ["heat"]);
+
+  const best = core.getBestOutside(hours);
+  assert.equal(best.level, 0);
+  assert.equal(best.hours[0].time, "2026-12-23T06:00");
+  assert.equal(best.hours.length, 3);
+});
+
+test("rain is counted in the hour it falls", () => {
+  // the value at 15:00 is the rain between 14:00 and 15:00
+  const hours = core.getOutsideHours(makeHours({ precipitation: { 15: 9 } }), null, 9);
+  assert.equal(hours.find((hour) => hour.index === 14).level, 3);
+  assert.equal(hours.find((hour) => hour.index === 13).level, 0);
+});
+
+test("storms, cold, strong sun and poor air are never called good", () => {
+  const level = (changes, air) => core.getOutsideHours(makeHours(changes), air, 9)[0].level;
+  assert.equal(level({ weather_code: { 9: 95 } }), 3);
+  assert.equal(level({ apparent_temperature: { 9: -20 } }), 3);
+  assert.equal(level({ uv_index: { 9: 11 } }), 3);
+  assert.equal(level({ wind_speed_10m: { 9: 45 } }), 2);
+  assert.equal(level({}, { time: ["2026-12-22T09:00"], us_aqi: [160] }), 2);
+  assert.equal(level({}), 0);
+});
+
+test("best time outside gives nothing for older saved forecasts", () => {
+  const old = makeHours();
+  delete old.uv_index;
+  assert.equal(core.getOutsideHours(old, null, 9), null);
+  assert.equal(core.getBestOutside(null), null);
+  assert.equal(core.getBestOutside([]), null);
+});
+
+test("saved places are asked for together", () => {
+  const url = new URL(core.getPlacesUrl([{ latitude: 3.14, longitude: 101.69 }, { latitude: 5.33, longitude: 103.14 }]));
+  assert.equal(url.searchParams.get("latitude"), "3.14,5.33");
+  assert.equal(url.searchParams.get("longitude"), "101.69,103.14");
+});

@@ -10,7 +10,7 @@ A modern, responsive weather dashboard built with **HTML, CSS and vanilla JavaSc
 
 HazCast lets you search for any city in the world and see its weather as an atmosphere, not a grid of cards. The top of the page is a sky that changes with the real conditions and the time of day at that place (clear, cloudy, rain, storm, fog, snow, dawn, dusk and night), with a horizon line that shows where the sun is between sunrise and sunset. Under it are the instrument readings, a 24-hour temperature curve, a 7-day range chart, air quality and daylight.
 
-You can save places, revisit recent searches, use your current location, switch between °C and °F, and change between light and dark mode.
+You can save places, revisit recent searches, use your current location, switch between °C and °F, change between light and dark mode, and read everything in English or Bahasa Melayu.
 
 ## Features
 
@@ -21,6 +21,10 @@ You can save places, revisit recent searches, use your current location, switch 
 - Next two hours: rain in 15-minute steps from Open-Meteo's model, labelled as a model estimate, not radar
 - Radar map: the past two hours of real radar from RainViewer with a play/pause timeline, loaded only when you open it
 - Official alerts from the US National Weather Service and MET Malaysia, with the full text; elsewhere the page says plainly that it cannot show them
+- In Malaysia, a warning that names your district says so, comes first and has the name underlined
+- English and Bahasa Melayu, with MET Malaysia's own Malay warning text; the first visit follows the browser's language
+- Best time outside: the next 24 hours rated for rain, heat, UV, air quality and wind, with the best stretch named and the reason shown
+- Saved places side by side, once there are two or more
 - Next 24 hours: temperature curve with rain chance bars and wind, readable by hover, tap or arrow keys
 - Seven days: highs and lows on one shared scale, colored by temperature, with rain chance and amount
 - Air quality (US AQI, PM2.5, PM10, ozone, nitrogen dioxide) and pollen where available
@@ -50,6 +54,7 @@ You can save places, revisit recent searches, use your current location, switch 
 - MET Malaysia warnings through the data.gov.my weather API
 - Service worker and web app manifest
 - Node's built-in test runner (`node:test`) for the pure logic
+- Playwright and axe for the browser tests (only for testing, the site itself has no dependencies)
 - localStorage
 - Browser Geolocation API
 - Archivo variable font, using its width axis, hosted with the site ([SIL Open Font License](assets/fonts/OFL.txt))
@@ -62,7 +67,7 @@ You can save places, revisit recent searches, use your current location, switch 
 - API integration and working with JSON
 - DOM manipulation with template literals
 - Event handling (click, submit, input, keydown) and event delegation
-- `localStorage` for favorites, recent searches, units and theme
+- `localStorage` for favorites, recent searches, units, language and theme
 - Arrays and objects, with `map`, `filter`, `find`-style methods (`some`, `findIndex`) and `slice`
 - `Promise.all` to load several requests at once
 - Geolocation API with success and error callbacks
@@ -80,15 +85,17 @@ Haz-Cast/
 ├── sw.js                # offline support for the app files
 ├── .github/workflows/
 │   └── tests.yml        # runs the tests, then publishes main to github pages
-├── package.json         # only for `npm test`, no dependencies
+├── package.json         # only for the tests, the site needs nothing from it
 ├── css/
 │   ├── style.css
 │   └── case-study.css
 ├── js/
 │   ├── weather-core.js  # pure helpers, shared with the tests
+│   ├── words.js         # the malay texts
 │   └── script.js
 ├── tests/
-│   └── core.test.js
+│   └── core.test.js     # the pure logic and the translations
+├── browser-tests/       # the app in a real browser
 ├── assets/
 │   ├── fonts/           # archivo and its license
 │   └── icons/           # favicon and app icons
@@ -115,17 +122,26 @@ Geolocation, the share link and offline support only work on `localhost`, `127.0
 
 ## Tests
 
-The pure logic (unit conversion, weather codes, the rain nowcast, share links, reordering, alert coverage, matching Malaysian warnings to a state, the forecast request) lives in `js/weather-core.js` and is tested with Node's built-in test runner. Node 18 or newer, no install step:
+The pure logic (unit conversion, weather codes, the rain nowcast, share links, reordering, alert coverage, matching Malaysian warnings to a state and district, the best time outside, the forecast request) lives in `js/weather-core.js` and is tested with Node's built-in test runner. Node 18 or newer, no install step:
 
 ```bash
 npm test
 ```
 
-GitHub Actions runs the same tests on Node 18 and 22 for every push to `main` and every pull request (`.github/workflows/tests.yml`). When they pass on `main`, the same workflow publishes the site to GitHub Pages, so a push that breaks the tests never goes live. It only publishes the files the site serves, and it stops if a page points at a file that was left out.
+They also fail if any text in the app has no Malay version.
+
+The browser tests use the app like a visitor: search, units, language, warnings, saved places, offline mode, layout at four widths, and accessibility checks with axe in both languages and both themes. They use made-up weather, so they give the same result every day. They need Node 20 or newer and Google Chrome:
+
+```bash
+npm install
+npm run test:browser
+```
+
+GitHub Actions runs the first tests on Node 18 and 22, and the browser tests in Chrome, for every push to `main` and every pull request (`.github/workflows/tests.yml`). When they pass on `main`, the same workflow publishes the site to GitHub Pages, so a push that breaks the tests never goes live. It only publishes the files the site serves, and it stops if a page points at a file that was left out.
 
 ## Lighthouse
 
-Measured on the live GitHub Pages site with [PageSpeed Insights](https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fhazell-lab.github.io%2FHaz-Cast%2F&form_factor=mobile) (Lighthouse 13.9) on 22 December 2026, three runs for the app on mobile and one for the others. The link runs the test again:
+Measured on the live GitHub Pages site with [PageSpeed Insights](https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fhazell-lab.github.io%2FHaz-Cast%2F&form_factor=mobile) (Lighthouse 13.9) on 22 December 2026, three runs for the app on mobile and one for the others. This was before the Malay version, the best time outside and the place comparison were added. The link runs the test again:
 
 | | Performance | Accessibility | Best practices | SEO |
 | --- | --- | --- | --- | --- |
@@ -150,7 +166,8 @@ No API key is required.
 
 ## Data limits
 
-- Official alerts only cover the US and Malaysia. Everywhere else HazCast says it cannot show them. Malaysian warnings name places only in their text, so HazCast matches them by state, not by district, and sea warnings are included for coastal states. The forecast notes are worked out from the forecast and say so.
+- Official alerts only cover the US and Malaysia. Everywhere else HazCast says it cannot show them. Malaysian warnings name places only in their text, so HazCast matches them by state and points out your district when it is listed. A warning that leaves your district out is still shown, and sea warnings are included for coastal states. The forecast notes are worked out from the forecast and say so.
+- Best time outside is a suggestion from the forecast, not safety advice. Heat, UV and air quality use published levels (US heat index, WHO UV categories, US AQI); the rain and wind limits are HazCast's own.
 - Radar is the past two hours only. RainViewer does not offer a radar forecast, and its tiles stop at zoom 7, so zooming further in shows enlarged tiles. Radar coverage varies by country.
 - Rain in the next two hours is Open-Meteo model data in 15-minute steps. It is native in Central Europe and North America and filled in from hourly data elsewhere.
 - Air quality is modelled (CAMS), not measured by a local sensor. Pollen is only available for Europe.

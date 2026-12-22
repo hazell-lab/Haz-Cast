@@ -42,13 +42,14 @@
       <h1>A weather app that looks like the weather</h1>
       <p class="cs-lede">
         HazCast started as a tidy but generic card grid. I redesigned it into an atmospheric dashboard where the sky
-        at the top of the page is the current weather, then added rain for the next two hours, radar, official alerts
-        and offline support, without inventing a single number.
+        at the top of the page is the current weather, then added rain for the next two hours, radar, official alerts,
+        Bahasa Melayu and offline support, without inventing a single number.
       </p>
       <dl class="cs-facts">
         <div><dt>Role</dt><dd>Design and front-end</dd></div>
         <div><dt>Stack</dt><dd>HTML, CSS, vanilla JavaScript, no build step</dd></div>
         <div><dt>Data</dt><dd>Open-Meteo, RainViewer, US National Weather Service, MET Malaysia</dd></div>
+        <div><dt>Languages</dt><dd>English and Bahasa Melayu</dd></div>
         <div><dt>Keys or backend</dt><dd>None</dd></div>
       </dl>
     </section>
@@ -112,7 +113,7 @@
         <ul class="cs-bullets">
           <li><strong>Live or saved.</strong> The last forecast for each place is kept. It shows straight away marked "saved" with its age, then is replaced by live data. Offline or rate-limited, the saved copy stays with a retry.</li>
           <li><strong>Forecast notes are not warnings.</strong> Notes like "heavy rain possible around 4 PM" are labelled "from the forecast". Official alerts come only from the US National Weather Service and MET Malaysia and are labelled with their source. Everywhere else the page says plainly that it cannot show them.</li>
-          <li><strong>When unsure, show the warning.</strong> Malaysian warnings have no coordinates, only state and district names in the text. HazCast matches them by state, and if the state or the area is unclear it shows the warning instead of hiding it.</li>
+          <li><strong>When unsure, show the warning.</strong> Malaysian warnings have no coordinates, only state and district names in the text. HazCast matches them by state, points out your district when it is named, and if the state or the area is unclear it shows the warning instead of hiding it.</li>
           <li><strong>Rain in the next two hours</strong> uses Open-Meteo's 15-minute model data and says so: "model estimate, not radar".</li>
           <li><strong>Radar is the past two hours only.</strong> RainViewer no longer offers a radar forecast, so the timeline stops at now, and the page says a clear area can mean no radar coverage, not no rain.</li>
           <li><strong>Location is rounded</strong> to about 1 km before it is sent anywhere or saved.</li>
@@ -120,20 +121,71 @@
       </div>
     </section>
 
+    <section class="cs-section">
+      <h2>Made for Malaysia</h2>
+      <div class="cs-text">
+        <p>I live in Malaysia, where one afternoon storm can be over a single district. MET Malaysia publishes its warnings as open data, but each one is a paragraph naming several states and dozens of districts, so finding your own takes work.</p>
+        <ul class="cs-bullets">
+          <li><strong>Your district first.</strong> A warning that names your district says so, comes first, and has the name underlined in the text. If your district is not in the list, the warning still shows and says that.</li>
+          <li><strong>Spelling is part of the data.</strong> The place search says "Daerah Johor Baharu" and a warning can say "Johor Bahru", so names are cleaned before they are compared.</li>
+          <li><strong>Bahasa Melayu throughout.</strong> Every label, note and screen reader text is translated, and the warnings use MET Malaysia's own Malay wording, not a translation of the English.</li>
+        </ul>
+      </div>
+    </section>
+
+    <figure class="cs-wide">
+      <img src="docs/case-study/warning-malay.webp" alt="A thunderstorm warning in Bahasa Melayu for Kuala Terengganu. The district's name is underlined inside a long list of districts" width="960" height="365" loading="lazy">
+      <figcaption>A real warning from 22 December 2026, opened for Kuala Terengganu.</figcaption>
+    </figure>
+
+    <section class="cs-section">
+      <h2>From numbers to a decision</h2>
+      <div class="cs-text">
+        <p>Most people open a weather app to decide something. "Best time outside" rates each hour of the next day for rain, heat, UV, air quality and wind, then names the best stretch. The worst of the five decides the rating, so a dry hour with dangerous heat is never called good, and the chart shows which one was the problem.</p>
+        <p>Heat, UV and air quality use published levels: the US heat index, the WHO's UV categories and the US air quality index. The rain and wind limits are my own choice. When no hour is good it says so, and it points to an official warning if there is one.</p>
+      </div>
+    </section>
+
+    <figure class="cs-wide">
+      <img src="docs/case-study/best-time-and-places.webp" alt="Best time outside for Kota Kinabalu, tomorrow 6 AM to 8 AM, with a chart of rain, heat, UV, air and wind for each hour, above a table comparing four saved places" width="1440" height="776" loading="lazy">
+      <figcaption>The best stretch is shaded. Below it, saved places side by side, loaded with one request instead of one for each place.</figcaption>
+    </figure>
+
     <section class="cs-pair cs-pair-phones" aria-label="mobile layouts">
       <figure>
         <img src="docs/case-study/after-mobile-light.webp" alt="HazCast on a phone in light mode" width="390" height="844" loading="lazy">
       </figure>
       <figure>
-        <img src="docs/case-study/after-mobile-dark.webp" alt="HazCast on a phone in dark mode" width="390" height="844" loading="lazy">
+        <img src="docs/case-study/after-mobile-dark.webp" alt="HazCast on a phone in dark mode and in Bahasa Melayu, with two warnings for Kuala Terengganu" width="390" height="844" loading="lazy">
       </figure>
       <p class="cs-pair-note">On phones the week becomes rows with a range bar, and saved places sit right under the sky instead of at the bottom.</p>
+    </section>
+
+    <section class="cs-section">
+      <h2>Faster on phones</h2>
+      <div class="cs-text">
+        <p>The largest thing on the page is the temperature, and it has to wait for a live forecast. So the work went into everything around that wait.</p>
+        <table class="cs-table">
+          <thead>
+            <tr><th scope="col">On a slowed-down phone test</th><th scope="col">Before</th><th scope="col">After</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Temperature on screen</th><td>3.8 s</td><td>2.9 s</td></tr>
+            <tr><th scope="row">Font files</th><td>Google Fonts</td><td>Hosted with the site</td></tr>
+            <tr><th scope="row">Forecast request</th><td>After the scripts load</td><td>Before the scripts load</td></tr>
+          </tbody>
+        </table>
+        <p>PageSpeed Insights then gave 99 on mobile and 100 on desktop, measured on 22 December 2026, before the Malay version and the best time outside were added.</p>
+      </div>
     </section>
 
     <section class="cs-section">
       <h2>Engineering</h2>
       <ul class="cs-bullets">
         <li>No framework and no build step, kept on purpose. The pure logic (unit conversion, weather codes, the rain nowcast, share links, reordering) lives in <code>weather-core.js</code> and is covered by tests that run with Node's built-in test runner.</li>
+        <li>On every push, a real browser searches, changes units and language, reads a warning, goes offline and checks accessibility in both languages and both themes. The site is only published when all of it passes.</li>
+        <li>A test fails if any text in the app has no Malay version, so the two languages cannot drift apart.</li>
+        <li>Wind and pressure have their own unit menus, because the units people use for them do not follow Celsius or Fahrenheit.</li>
         <li>Every request has a 12 second timeout. A slow air-quality service never holds up the forecast, and out-of-date responses are ignored when you switch places quickly.</li>
         <li>Leaflet loads only when you open the radar, pinned to one version with integrity hashes.</li>
         <li>A service worker keeps the app itself available offline and installable. Weather data is not cached by it, so nothing stale is ever shown as live.</li>

@@ -43,7 +43,7 @@
       if (Number.isFinite(lat) && Number.isFinite(lon)) {
         const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
           + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,cloud_cover,visibility,uv_index"
-          + "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day,visibility,wind_speed_10m,wind_direction_10m,pressure_msl"
+          + "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day,visibility,wind_speed_10m,wind_direction_10m,pressure_msl,apparent_temperature,uv_index"
           + "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum,daylight_duration"
           + "&minutely_15=precipitation,precipitation_probability&forecast_minutely_15=12"
           + "&timezone=auto&forecast_days=7&past_hours=3";
@@ -69,7 +69,7 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
+  <a class="skip-link" href="#main" data-t>Skip to content</a>
 
   <!-- hazcast glyphs: weather icons and interface icons -->
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -204,7 +204,7 @@
   <!-- masthead -->
   <header id="masthead" class="masthead">
     <div class="masthead-inner">
-      <a class="wordmark" href="./" aria-label="HazCast home">
+      <a class="wordmark" href="./" aria-label="HazCast home" data-t-attr="aria-label">
         <svg class="wordmark-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
           <path d="M3 22h26" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
           <path d="M8 22a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -215,13 +215,13 @@
 
       <!-- search -->
       <form id="search-form" class="search" role="search" autocomplete="off">
-        <label for="search-input" class="visually-hidden">Search for a city</label>
+        <label for="search-input" class="visually-hidden" data-t>Search for a city</label>
         <div class="search-field">
           <svg class="search-icon" aria-hidden="true"><use href="#i-search"/></svg>
-          <input id="search-input" type="search" role="combobox" aria-autocomplete="list" placeholder="Search a city, or city, country" maxlength="60" aria-controls="suggestions" aria-expanded="false" autocomplete="off" enterkeyhint="search">
-          <button id="search-btn" class="search-submit" type="submit">Search</button>
+          <input id="search-input" type="search" role="combobox" aria-autocomplete="list" placeholder="Search a city, or city, country" data-t-attr="placeholder" maxlength="60" aria-controls="suggestions" aria-expanded="false" autocomplete="off" enterkeyhint="search">
+          <button id="search-btn" class="search-submit" type="submit" data-t>Search</button>
           <div id="suggestions-panel" class="suggestions-panel" hidden>
-            <p id="suggestions-label" class="suggestions-label">Suggestions</p>
+            <p id="suggestions-label" class="suggestions-label" data-t>Suggestions</p>
             <ul id="suggestions" class="suggestions" aria-labelledby="suggestions-label"></ul>
           </div>
         </div>
@@ -229,15 +229,17 @@
 
       <!-- controls -->
       <div class="controls">
-        <button id="location-btn" class="control-btn" type="button" aria-label="Locate me, use my location">
+        <button id="location-btn" class="control-btn" type="button" aria-label="Locate me, use my location" data-t-attr="aria-label">
           <svg aria-hidden="true"><use href="#i-locate"/></svg>
-          <span class="btn-text">Locate me</span>
+          <span class="btn-text" data-t>Locate me</span>
         </button>
 
-        <div class="unit-toggle" role="group" aria-label="units">
-          <button id="unit-c" class="unit-btn active" type="button" aria-pressed="true" aria-label="°C, Celsius, kilometres and millimetres">°C</button>
-          <button id="unit-f" class="unit-btn" type="button" aria-pressed="false" aria-label="°F, Fahrenheit, miles and inches">°F</button>
+        <div class="unit-toggle" role="group" aria-label="units" data-t-attr="aria-label">
+          <button id="unit-c" class="unit-btn active" type="button" aria-pressed="true" aria-label="°C, Celsius, kilometres and millimetres" data-t-attr="aria-label">°C</button>
+          <button id="unit-f" class="unit-btn" type="button" aria-pressed="false" aria-label="°F, Fahrenheit, miles and inches" data-t-attr="aria-label">°F</button>
         </div>
+
+        <button id="language-btn" class="control-btn icon-only language-btn" type="button" lang="ms" aria-label="BM, tukar ke Bahasa Melayu">BM</button>
 
         <button id="theme-btn" class="control-btn icon-only" type="button" aria-label="switch to dark mode">
           <svg aria-hidden="true"><use href="#g-moon"/></svg>
@@ -247,10 +249,10 @@
   </header>
 
   <main id="main">
-    <h1 class="visually-hidden">HazCast weather dashboard</h1>
+    <h1 class="visually-hidden" data-t>HazCast weather dashboard</h1>
 
     <!-- the sky: current weather -->
-    <section id="current-card" class="sky" aria-label="current weather">
+    <section id="current-card" class="sky" aria-label="current weather" data-t-attr="aria-label">
       <div class="sky-layers" aria-hidden="true">
         <div class="sky-paint" data-layer="a"></div>
         <div class="sky-paint" data-layer="b"></div>
@@ -268,13 +270,13 @@
 
         <div id="loading" class="loading" role="status" hidden>
           <span class="loading-line" aria-hidden="true"></span>
-          <p>Reading the sky…</p>
+          <p data-t>Reading the sky…</p>
         </div>
 
         <div id="sky-content" class="sky-content" hidden>
           <div class="sky-top">
             <div class="place">
-              <p class="place-kicker">Weather now in</p>
+              <p class="place-kicker" data-t>Weather now in</p>
               <h2 id="city-name" class="place-name">City</h2>
               <p class="place-meta">
                 <span id="current-date"></span>
@@ -286,7 +288,7 @@
             <div class="sky-actions">
               <p id="freshness" class="freshness" aria-live="polite"></p>
               <button id="share-btn" class="save-btn" type="button">
-                <svg aria-hidden="true"><use href="#i-share"/></svg><span>Share</span>
+                <svg aria-hidden="true"><use href="#i-share"/></svg><span data-t>Share</span>
               </button>
               <button id="favorite-btn" class="save-btn" type="button" aria-pressed="false"></button>
             </div>
@@ -309,7 +311,7 @@
             </div>
           </div>
 
-          <ul id="notices" class="notices" aria-label="forecast notes"></ul>
+          <ul id="notices" class="notices" aria-label="forecast notes" data-t-attr="aria-label"></ul>
         </div>
       </div>
 
@@ -322,37 +324,37 @@
 
       <!-- saved and recent places -->
       <nav class="places" aria-labelledby="places-title">
-        <h2 id="places-title" class="label">Places</h2>
+        <h2 id="places-title" class="label" data-t>Places</h2>
         <ul id="favorites-list" class="places-list"></ul>
-        <ul id="recent-list" class="places-list places-recent" aria-label="recent searches"></ul>
-        <p id="places-hint" class="visually-hidden" hidden>Drag to reorder, or press Alt and an arrow key.</p>
+        <ul id="recent-list" class="places-list places-recent" aria-label="recent searches" data-t-attr="aria-label"></ul>
+        <p id="places-hint" class="visually-hidden" hidden data-t>Drag to reorder, or press Alt and an arrow key.</p>
         <p id="places-status" class="visually-hidden" aria-live="polite"></p>
       </nav>
 
       <!-- official alerts, from the us national weather service and met malaysia -->
       <section id="alerts-block" class="alerts" aria-labelledby="alerts-title">
-        <h2 id="alerts-title" class="label">Official alerts</h2>
+        <h2 id="alerts-title" class="label" data-t>Official alerts</h2>
         <div id="alerts-body" class="alerts-body" aria-live="polite"></div>
       </section>
 
       <!-- instrument readings -->
       <section class="block readings-block" aria-labelledby="details-title">
         <div class="block-head">
-          <h2 id="details-title" class="block-title">Readings</h2>
+          <h2 id="details-title" class="block-title" data-t>Readings</h2>
           <p id="observed" class="block-note"></p>
-          <div class="unit-picks" role="group" aria-label="Units for readings">
+          <div class="unit-picks" role="group" aria-label="Units for readings" data-t-attr="aria-label">
             <label class="unit-pick">
-              <span>Wind</span>
-              <select id="wind-unit" aria-label="Wind unit">
+              <span data-t>Wind</span>
+              <select id="wind-unit" aria-label="Wind unit" data-t-attr="aria-label">
                 <option value="kmh">km/h</option>
                 <option value="mph">mph</option>
                 <option value="ms">m/s</option>
-                <option value="kn">knots</option>
+                <option value="kn" data-t>knots</option>
               </select>
             </label>
             <label class="unit-pick">
-              <span>Pressure</span>
-              <select id="pressure-unit" aria-label="Pressure unit">
+              <span data-t>Pressure</span>
+              <select id="pressure-unit" aria-label="Pressure unit" data-t-attr="aria-label">
                 <option value="hpa">hPa</option>
                 <option value="inhg">inHg</option>
                 <option value="mmhg">mmHg</option>
@@ -366,7 +368,7 @@
       <!-- rain in the next two hours, from 15 minute model data -->
       <section id="nowcast-block" class="block nowcast-block" aria-labelledby="nowcast-title" hidden>
         <div class="block-head">
-          <h2 id="nowcast-title" class="block-title">Next two hours</h2>
+          <h2 id="nowcast-title" class="block-title" data-t>Next two hours</h2>
           <p id="nowcast-note" class="block-note"></p>
         </div>
         <div class="nowcast">
@@ -378,46 +380,87 @@
         </div>
       </section>
 
+      <!-- when to go outside, from the rain, heat, uv, air and wind of each hour -->
+      <section id="outside-block" class="block outside-block" aria-labelledby="outside-title" hidden>
+        <div class="block-head">
+          <h2 id="outside-title" class="block-title" data-t>Best time outside</h2>
+          <p class="block-note" data-t>Next 24 hours, from 6 AM to 10 PM</p>
+        </div>
+        <div class="outside">
+          <div class="outside-answer">
+            <p id="outside-text" class="nowcast-text"></p>
+            <p id="outside-warning" class="outside-warning" hidden></p>
+          </div>
+          <div class="outside-chart">
+            <div id="outside-grid" class="outside-grid" aria-hidden="true"></div>
+            <ul id="outside-hours" class="visually-hidden"></ul>
+            <p class="outside-key" aria-hidden="true"><span data-t>Taller and redder means worse</span></p>
+          </div>
+        </div>
+      </section>
+
       <!-- next 24 hours -->
       <section class="block" aria-labelledby="hourly-title">
         <div class="block-head">
-          <h2 id="hourly-title" class="block-title">Next 24 hours</h2>
+          <h2 id="hourly-title" class="block-title" data-t>Next 24 hours</h2>
           <p id="hourly-readout" class="hourly-readout" aria-live="polite"></p>
         </div>
         <div class="hourly-legend" aria-hidden="true">
-          <span><i class="key key-temp"></i>Temperature</span>
-          <span><i class="key key-rain"></i>Chance of rain</span>
-          <span><i class="key key-wind"></i>Wind</span>
+          <span><i class="key key-temp"></i><span data-t>Temperature</span></span>
+          <span><i class="key key-rain"></i><span data-t>Chance of rain</span></span>
+          <span><i class="key key-wind"></i><span data-t>Wind</span></span>
         </div>
-        <div id="hourly-list" class="hourly" tabindex="0" role="group" aria-label="hourly forecast. use the left and right arrow keys to read each hour"></div>
+        <div id="hourly-list" class="hourly" tabindex="0" role="group" aria-label="hourly forecast. use the left and right arrow keys to read each hour" data-t-attr="aria-label"></div>
+      </section>
+
+      <!-- saved places side by side, shown when there are two or more -->
+      <section id="compare-block" class="block compare-block" aria-labelledby="compare-title" hidden>
+        <div class="block-head">
+          <h2 id="compare-title" class="block-title" data-t>Your places today</h2>
+          <p class="block-note" data-t>Choose a place to open it</p>
+        </div>
+        <table class="compare">
+          <thead>
+            <tr>
+              <th scope="col" data-t>Place</th>
+              <th scope="col" data-t>Now</th>
+              <th scope="col" class="compare-feels" data-t>Feels like</th>
+              <th scope="col" data-t>High / low</th>
+              <th scope="col" data-t>Rain</th>
+              <th scope="col" class="compare-wind" data-t>Wind</th>
+              <th scope="col" data-t>UV</th>
+            </tr>
+          </thead>
+          <tbody id="compare-body"></tbody>
+        </table>
       </section>
 
       <!-- radar, loaded only when asked for -->
       <section class="block radar-block" aria-labelledby="radar-title">
         <div class="block-head">
-          <h2 id="radar-title" class="block-title">Radar</h2>
-          <p class="block-note">Past two hours from RainViewer. Radar shows what has fallen, it is not a forecast.</p>
+          <h2 id="radar-title" class="block-title" data-t>Radar</h2>
+          <p class="block-note" data-t>Past two hours from RainViewer. Radar shows what has fallen, it is not a forecast.</p>
         </div>
         <div id="radar" class="radar">
-          <div id="radar-map" class="radar-map" role="region" aria-label="radar map"></div>
+          <div id="radar-map" class="radar-map" role="region" aria-label="radar map" data-t-attr="aria-label"></div>
           <div id="radar-start" class="radar-start">
-            <p>The map loads tiles from OpenStreetMap and RainViewer.</p>
-            <button id="radar-btn" class="radar-btn" type="button">Show radar map</button>
+            <p data-t>The map loads tiles from OpenStreetMap and RainViewer.</p>
+            <button id="radar-btn" class="radar-btn" type="button" data-t>Show radar map</button>
           </div>
         </div>
         <div id="radar-controls" class="radar-controls" hidden>
-          <button id="radar-play" class="radar-play" type="button" aria-pressed="false">Play</button>
-          <input id="radar-range" class="radar-range" type="range" min="0" max="0" value="0" aria-label="radar frame">
+          <button id="radar-play" class="radar-play" type="button" aria-pressed="false" data-t>Play</button>
+          <input id="radar-range" class="radar-range" type="range" min="0" max="0" value="0" aria-label="radar frame" data-t-attr="aria-label">
           <p id="radar-time" class="radar-time" aria-live="polite"></p>
         </div>
-        <p class="radar-note">Coverage varies by country. A clear area can mean there is no radar there, not that it is dry.</p>
+        <p class="radar-note" data-t>Coverage varies by country. A clear area can mean there is no radar there, not that it is dry.</p>
       </section>
 
       <div class="split">
         <!-- seven days -->
         <section class="block daily-block" aria-labelledby="daily-title">
           <div class="block-head">
-            <h2 id="daily-title" class="block-title">Seven days</h2>
+            <h2 id="daily-title" class="block-title" data-t>Seven days</h2>
             <p id="daily-note" class="block-note"></p>
           </div>
           <ol id="daily-list" class="daily"></ol>
@@ -427,7 +470,7 @@
           <!-- air quality -->
           <section class="block" aria-labelledby="air-title">
             <div class="block-head">
-              <h2 id="air-title" class="block-title">Air</h2>
+              <h2 id="air-title" class="block-title" data-t>Air</h2>
               <p id="air-note" class="block-note"></p>
             </div>
             <div id="air-panel" class="air"></div>
@@ -436,7 +479,7 @@
           <!-- daylight -->
           <section class="block" aria-labelledby="daylight-title">
             <div class="block-head">
-              <h2 id="daylight-title" class="block-title">Daylight</h2>
+              <h2 id="daylight-title" class="block-title" data-t>Daylight</h2>
             </div>
             <div id="daylight-panel" class="daylight"></div>
           </section>
@@ -448,22 +491,23 @@
   <!-- footer -->
   <footer class="footer">
     <div class="footer-inner">
-      <p class="footer-brand"><strong>HazCast</strong> · built with HTML, CSS &amp; JavaScript</p>
+      <p class="footer-brand"><strong>HazCast</strong> <span data-t>· built with HTML, CSS &amp; JavaScript</span></p>
       <p>
-        Forecast and air quality by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
-        Radar by <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>.
-        Official alerts by the <a href="https://www.weather.gov/" target="_blank" rel="noopener">US National Weather Service</a> and <a href="https://www.met.gov.my/" target="_blank" rel="noopener">MET Malaysia</a> (via <a href="https://developer.data.gov.my/realtime-api/weather" target="_blank" rel="noopener">data.gov.my</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Elsewhere, check your national weather service.
+        <span data-t>Forecast and air quality by</span> <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
+        <span data-t>Radar by</span> <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>.
+        <span data-t>Official alerts by the</span> <a href="https://www.weather.gov/" target="_blank" rel="noopener">US National Weather Service</a> <span data-t>and</span> <a href="https://www.met.gov.my/" target="_blank" rel="noopener">MET Malaysia</a> (<span data-t>via</span> <a href="https://developer.data.gov.my/realtime-api/weather" target="_blank" rel="noopener">data.gov.my</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). <span data-t>Elsewhere, check your national weather service.</span>
       </p>
       <p>
-        Developer: Hazim Aqil ·
+        <span data-t>Developer: Hazim Aqil ·</span>
         <a href="https://github.com/hazell-lab/" target="_blank" rel="noopener">GitHub</a> ·
-        <a href="https://hazell-lab.github.io" target="_blank" rel="noopener">Portfolio</a> ·
-        <a href="case-study.html">Case study</a>
+        <a href="https://hazell-lab.github.io" target="_blank" rel="noopener" data-t>Portfolio</a> ·
+        <a href="case-study.html" data-t>Case study</a>
       </p>
     </div>
   </footer>
 
   <script src="js/weather-core.js" defer></script>
+  <script src="js/words.js" defer></script>
   <script src="js/script.js" defer></script>
 </body>
 </html>

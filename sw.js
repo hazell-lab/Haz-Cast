@@ -2,13 +2,14 @@
 // keeps the app itself available offline. weather data is not cached here,
 // the app saves its own copy of the last forecast per place and labels it as saved data
 
-const version = "hazcast-v2";
+const version = "hazcast-v3";
 
 const appFiles = [
   "./",
   "./index.html",
   "./css/style.css",
   "./js/weather-core.js",
+  "./js/words.js",
   "./js/script.js",
   "./manifest.webmanifest",
   "./assets/fonts/archivo-latin.woff2",

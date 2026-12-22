@@ -333,3 +333,27 @@ figcaption,
     grid-column: 1 / -1;
   }
 }
+
+/* before and after numbers */
+.cs-table {
+  width: 100%;
+  margin: 20px 0;
+  border-collapse: collapse;
+}
+
+.cs-table th,
+.cs-table td {
+  padding: 10px 16px 10px 0;
+  text-align: left;
+  font-weight: 400;
+  vertical-align: top;
+  border-bottom: 1px solid var(--rule);
+}
+
+.cs-table thead th {
+  font-size: 0.85rem;
+}
+
+.cs-table td:last-child {
+  font-weight: 600;
+}

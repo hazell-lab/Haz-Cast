@@ -3,6 +3,11 @@
   "private": true,
   "description": "atmospheric weather dashboard, static site with no build step",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "test:browser": "playwright test --config browser-tests/playwright.config.js"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1"
   }
 }
