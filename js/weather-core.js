@@ -223,13 +223,13 @@
 
   // the saved wind unit, or the one that fits the temperature unit when none was chosen
   function getWindUnit(saved, tempUnit) {
-    if (Object.hasOwn(windUnits, saved ?? "")) return saved;
+    if (Object.keys(windUnits).includes(saved)) return saved;
     return tempUnit === "F" ? "mph" : "kmh";
   }
 
   // the saved pressure unit, or hPa
   function getPressureUnit(saved) {
-    return Object.hasOwn(pressureUnits, saved ?? "") ? saved : "hpa";
+    return Object.keys(pressureUnits).includes(saved) ? saved : "hpa";
   }
 
   // wind speed from km/h in the chosen wind unit

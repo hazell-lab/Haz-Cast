@@ -46,6 +46,18 @@ test("pressure shows in the chosen unit, hPa by default", () => {
   assert.equal(core.getPressureUnit("inhg"), "inhg");
 });
 
+test("units work in older browsers that do not have Object.hasOwn", () => {
+  const file = path.join(__dirname, "../js/weather-core.js");
+  const context = vm.createContext({});
+  vm.runInContext("delete Object.hasOwn", context);
+  vm.runInContext(fs.readFileSync(file, "utf8"), context);
+
+  assert.equal(context.HazCore.getWindUnit("kn", "C"), "kn");
+  assert.equal(context.HazCore.getWindUnit(null, "F"), "mph");
+  assert.equal(context.HazCore.getPressureUnit("inhg"), "inhg");
+  assert.equal(context.HazCore.getPressureUnit("toString"), "hpa");
+});
+
 test("visibility and rain follow the selected temperature unit", () => {
   assert.equal(core.formatDistance(10000, "C"), "10.0 km");
   assert.equal(core.formatDistance(1609.34, "F"), "1.0 mi");
