@@ -23,9 +23,30 @@ test("temperatures convert and use a real minus sign", () => {
   assert.equal(core.signed(4), "4");
 });
 
-test("units follow the selected temperature unit", () => {
-  assert.equal(core.formatWind(10, "C"), "10 km/h");
-  assert.equal(core.formatWind(10, "F"), "6 mph");
+test("wind shows in the chosen unit, and follows the temperature unit until one is chosen", () => {
+  assert.equal(core.formatWind(36, "kmh"), "36 km/h");
+  assert.equal(core.formatWind(36, "mph"), "22 mph");
+  assert.equal(core.formatWind(36, "ms"), "10 m/s");
+  assert.equal(core.formatWind(37.04, "kn"), "20 kn");
+  assert.equal(core.getWindUnit(null, "C"), "kmh");
+  assert.equal(core.getWindUnit(null, "F"), "mph");
+  assert.equal(core.getWindUnit("kn", "F"), "kn");
+  assert.equal(core.getWindUnit("toString", "C"), "kmh");
+});
+
+test("pressure shows in the chosen unit, hPa by default", () => {
+  assert.equal(core.formatPressure(1013.25, "hpa"), "1013 hPa");
+  assert.equal(core.formatPressure(1013.25, "inhg"), "29.92 inHg");
+  assert.equal(core.formatPressure(1013.25, "mmhg"), "760 mmHg");
+  assert.equal(core.formatPressureChange(-2, "hpa"), "2.0");
+  assert.equal(core.formatPressureChange(2, "inhg"), "0.06");
+  assert.equal(core.formatPressureChange(2, "mmhg"), "1.5");
+  assert.equal(core.getPressureUnit(null), "hpa");
+  assert.equal(core.getPressureUnit("bad"), "hpa");
+  assert.equal(core.getPressureUnit("inhg"), "inhg");
+});
+
+test("visibility and rain follow the selected temperature unit", () => {
   assert.equal(core.formatDistance(10000, "C"), "10.0 km");
   assert.equal(core.formatDistance(1609.34, "F"), "1.0 mi");
   assert.equal(core.formatRain(2.34, "C"), "2.3 mm");

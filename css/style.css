@@ -1387,6 +1387,48 @@ a {
   white-space: nowrap;
 }
 
+/* wind and pressure units, next to the readings they change */
+.readings-block .block-head {
+  align-items: center;
+}
+
+.readings-block .block-note {
+  margin-right: auto;
+}
+
+.unit-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.unit-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.unit-pick select {
+  height: 40px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 2px solid var(--rule-strong);
+  border-radius: 0;
+  background-color: var(--ground);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 200ms ease;
+}
+
+.unit-pick select:hover {
+  border-bottom-color: var(--accent);
+}
+
 /* readings: one ruled instrument strip, no tiles */
 .readings {
   display: grid;

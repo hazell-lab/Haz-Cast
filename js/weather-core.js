@@ -206,10 +206,48 @@
     return Math.round(celsius);
   }
 
-  // wind speed in km/h, or mph when using fahrenheit
-  function formatWind(kmh, unit) {
-    if (unit === "F") return `${Math.round(kmh * 0.621371)} mph`;
-    return `${Math.round(kmh)} km/h`;
+  // how many of each unit make one km/h, and how the unit is written
+  const windUnits = {
+    kmh: { perKmh: 1, label: "km/h" },
+    mph: { perKmh: 0.621371, label: "mph" },
+    ms: { perKmh: 1 / 3.6, label: "m/s" },
+    kn: { perKmh: 1 / 1.852, label: "kn" }
+  };
+
+  // the same for one hPa, with the decimals each unit needs for a reading and for a change
+  const pressureUnits = {
+    hpa: { perHpa: 1, label: "hPa", digits: 0, changeDigits: 1 },
+    inhg: { perHpa: 0.0295299831, label: "inHg", digits: 2, changeDigits: 2 },
+    mmhg: { perHpa: 0.750061683, label: "mmHg", digits: 0, changeDigits: 1 }
+  };
+
+  // the saved wind unit, or the one that fits the temperature unit when none was chosen
+  function getWindUnit(saved, tempUnit) {
+    if (Object.hasOwn(windUnits, saved ?? "")) return saved;
+    return tempUnit === "F" ? "mph" : "kmh";
+  }
+
+  // the saved pressure unit, or hPa
+  function getPressureUnit(saved) {
+    return Object.hasOwn(pressureUnits, saved ?? "") ? saved : "hpa";
+  }
+
+  // wind speed from km/h in the chosen wind unit
+  function formatWind(kmh, windUnit) {
+    const { perKmh, label } = windUnits[windUnit];
+    return `${Math.round(kmh * perKmh)} ${label}`;
+  }
+
+  // pressure from hPa in the chosen pressure unit
+  function formatPressure(hpa, pressureUnit) {
+    const { perHpa, label, digits } = pressureUnits[pressureUnit];
+    return `${(hpa * perHpa).toFixed(digits)} ${label}`;
+  }
+
+  // the size of a pressure change, without the unit
+  function formatPressureChange(hpa, pressureUnit) {
+    const { perHpa, changeDigits } = pressureUnits[pressureUnit];
+    return (Math.abs(hpa) * perHpa).toFixed(changeDigits);
   }
 
   // visibility in km, or miles when using fahrenheit
@@ -413,7 +451,11 @@
     getAqiPosition,
     getPollenLevel,
     convertTemp,
+    getWindUnit,
+    getPressureUnit,
     formatWind,
+    formatPressure,
+    formatPressureChange,
     formatDistance,
     formatRain,
     findHourIndex,

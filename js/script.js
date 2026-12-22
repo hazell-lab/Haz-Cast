@@ -6,7 +6,8 @@ const {
   getWeatherInfo, signed, splitUnit, escapeHtml, getCityId, getWindDirection, getUvLevel,
   getVisibilityLevel, localToMs, formatAge, formatDuration, tempColor, roundCoord, isValidCity,
   getAqiLevel, getAqiPosition, getPollenLevel, findHourIndex, getNowcast, moveItem,
-  placeToQuery, isInUsCoverage, weatherUrl, getForecastUrl, getStartCity
+  placeToQuery, isInUsCoverage, weatherUrl, getForecastUrl, getStartCity, getWindUnit, getPressureUnit,
+  formatPressureChange
 } = core;
 
 // api addresses
@@ -41,6 +42,8 @@ const airFields = [
 const favoritesKey = "hazcast-favorites";
 const recentKey = "hazcast-recent";
 const unitKey = "hazcast-unit";
+const windUnitKey = "hazcast-wind-unit";
+const pressureUnitKey = "hazcast-pressure-unit";
 const themeKey = "hazcast-theme";
 const cacheKey = "hazcast-cache";
 
@@ -106,6 +109,8 @@ const radarRange = document.getElementById("radar-range");
 const radarTime = document.getElementById("radar-time");
 const observedNote = document.getElementById("observed");
 const detailsGrid = document.getElementById("details-grid");
+const windUnitSelect = document.getElementById("wind-unit");
+const pressureUnitSelect = document.getElementById("pressure-unit");
 const nowcastBlock = document.getElementById("nowcast-block");
 const nowcastNote = document.getElementById("nowcast-note");
 const nowcastText = document.getElementById("nowcast-text");
@@ -127,6 +132,8 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 // app data
 let unit = "C";
+let savedWindUnit = null; // null until one is chosen, so wind follows the temperature unit
+let pressureUnit = "hpa";
 let theme = "light";
 let currentCity = null;
 let weatherData = null;
@@ -292,9 +299,9 @@ function formatDeg(celsius) {
   return `${signed(convertTemp(celsius))}°`;
 }
 
-// show wind speed in km/h, or mph when using fahrenheit
+// show wind speed in the chosen wind unit
 function formatWind(kmh) {
-  return core.formatWind(kmh, unit);
+  return core.formatWind(kmh, getWindUnit(savedWindUnit, unit));
 }
 
 // show visibility in km, or miles when using fahrenheit
@@ -473,6 +480,8 @@ function loadUnit() {
     unit = "F";
   }
 
+  savedWindUnit = readValue(windUnitKey);
+  pressureUnit = getPressureUnit(readValue(pressureUnitKey));
   updateUnitButtons();
 }
 
@@ -1282,9 +1291,9 @@ function renderDetails() {
     const change = current.pressure_msl - earlier;
 
     if (change >= 1) {
-      trend = `<span class="trend"><svg aria-hidden="true"><use href="#i-arrow"/></svg>Rising ${change.toFixed(1)} in 3 h</span>`;
+      trend = `<span class="trend"><svg aria-hidden="true"><use href="#i-arrow"/></svg>Rising ${formatPressureChange(change, pressureUnit)} in 3 h</span>`;
     } else if (change <= -1) {
-      trend = `<span class="trend"><svg aria-hidden="true" style="transform: rotate(180deg)"><use href="#i-arrow"/></svg>Falling ${(-change).toFixed(1)} in 3 h</span>`;
+      trend = `<span class="trend"><svg aria-hidden="true" style="transform: rotate(180deg)"><use href="#i-arrow"/></svg>Falling ${formatPressureChange(change, pressureUnit)} in 3 h</span>`;
     } else {
       trend = "Steady over 3 h";
     }
@@ -1312,7 +1321,7 @@ function renderDetails() {
     },
     {
       label: "Pressure",
-      value: current.pressure_msl != null ? `${Math.round(current.pressure_msl)} hPa` : null,
+      value: current.pressure_msl != null ? core.formatPressure(current.pressure_msl, pressureUnit) : null,
       visual: "",
       note: trend
     },
@@ -2181,7 +2190,7 @@ function trackMastheadHeight() {
   setHeight();
 }
 
-//  temperature unit
+//  units
 
 // change between celsius and fahrenheit
 function changeUnit(newUnit) {
@@ -2202,6 +2211,29 @@ function updateUnitButtons() {
   unitFBtn.classList.toggle("active", unit === "F");
   unitCBtn.setAttribute("aria-pressed", unit === "C");
   unitFBtn.setAttribute("aria-pressed", unit === "F");
+  windUnitSelect.value = getWindUnit(savedWindUnit, unit);
+  pressureUnitSelect.value = pressureUnit;
+}
+
+// change the wind unit, everywhere wind is shown
+function changeWindUnit() {
+  savedWindUnit = windUnitSelect.value;
+  saveValue(windUnitKey, savedWindUnit);
+
+  if (weatherData) {
+    renderNotices();
+    renderDetails();
+    renderHourlyForecast();
+  }
+}
+
+function changePressureUnit() {
+  pressureUnit = pressureUnitSelect.value;
+  saveValue(pressureUnitKey, pressureUnit);
+
+  if (weatherData) {
+    renderDetails();
+  }
 }
 
 //  theme
@@ -2530,6 +2562,8 @@ function setupEventListeners() {
   locationBtn.addEventListener("click", getCurrentLocation);
   unitCBtn.addEventListener("click", () => changeUnit("C"));
   unitFBtn.addEventListener("click", () => changeUnit("F"));
+  windUnitSelect.addEventListener("change", changeWindUnit);
+  pressureUnitSelect.addEventListener("change", changePressureUnit);
   themeBtn.addEventListener("click", toggleTheme);
   favoriteBtn.addEventListener("click", toggleFavorite);
   shareBtn.addEventListener("click", sharePlace);

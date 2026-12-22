@@ -235,8 +235,8 @@
         </button>
 
         <div class="unit-toggle" role="group" aria-label="units">
-          <button id="unit-c" class="unit-btn active" type="button" aria-pressed="true" aria-label="°C, Celsius and metric units">°C</button>
-          <button id="unit-f" class="unit-btn" type="button" aria-pressed="false" aria-label="°F, Fahrenheit and imperial units">°F</button>
+          <button id="unit-c" class="unit-btn active" type="button" aria-pressed="true" aria-label="°C, Celsius, kilometres and millimetres">°C</button>
+          <button id="unit-f" class="unit-btn" type="button" aria-pressed="false" aria-label="°F, Fahrenheit, miles and inches">°F</button>
         </div>
 
         <button id="theme-btn" class="control-btn icon-only" type="button" aria-label="switch to dark mode">
@@ -340,6 +340,25 @@
         <div class="block-head">
           <h2 id="details-title" class="block-title">Readings</h2>
           <p id="observed" class="block-note"></p>
+          <div class="unit-picks" role="group" aria-label="Units for readings">
+            <label class="unit-pick">
+              <span>Wind</span>
+              <select id="wind-unit" aria-label="Wind unit">
+                <option value="kmh">km/h</option>
+                <option value="mph">mph</option>
+                <option value="ms">m/s</option>
+                <option value="kn">knots</option>
+              </select>
+            </label>
+            <label class="unit-pick">
+              <span>Pressure</span>
+              <select id="pressure-unit" aria-label="Pressure unit">
+                <option value="hpa">hPa</option>
+                <option value="inhg">inHg</option>
+                <option value="mmhg">mmHg</option>
+              </select>
+            </label>
+          </div>
         </div>
         <div id="details-grid" class="readings"></div>
       </section>

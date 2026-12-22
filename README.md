@@ -30,7 +30,8 @@ You can save places, revisit recent searches, use your current location, switch 
 - Use my location (rounded to about 1 km before it is sent or saved)
 - Saved places (up to 8) with live temperature and condition, reordered by drag or with Alt + arrow keys, and recent searches (last 5)
 - Shareable links: the address always points at the place on screen, and the Share button uses your phone's share sheet or copies the link
-- °C and °F (wind, visibility and rain switch to mph, miles and inches too)
+- °C and °F (visibility and rain switch to miles and inches too)
+- Wind in km/h, mph, m/s or knots and pressure in hPa, inHg or mmHg, chosen separately; until you pick a wind unit it follows °C or °F
 - Light and dark mode, refined separately; the sky is the same in both because it is the weather
 - Last data for each place is kept, shown straight away and used when offline or rate limited, with a clear "saved" or "live" label
 - Installable app with offline support: a service worker keeps the app itself available offline (weather data is never cached by it, so nothing stale is shown as live)
@@ -60,7 +61,7 @@ You can save places, revisit recent searches, use your current location, switch 
 - API integration and working with JSON
 - DOM manipulation with template literals
 - Event handling (click, submit, input, keydown) and event delegation
-- `localStorage` for favorites, recent searches, unit and theme
+- `localStorage` for favorites, recent searches, units and theme
 - Arrays and objects, with `map`, `filter`, `find`-style methods (`some`, `findIndex`) and `slice`
 - `Promise.all` to load several requests at once
 - Geolocation API with success and error callbacks
@@ -156,7 +157,6 @@ No API key is required.
 
 - Official alerts for more countries (each needs its own source)
 - A radar forecast, if a free keyless source becomes available
-- Unit settings for wind and pressure separately from temperature
 - Backend with user accounts
 - React version of the app
 
