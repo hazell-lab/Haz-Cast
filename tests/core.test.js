@@ -178,6 +178,70 @@ test("us alert coverage check", () => {
   assert.equal(core.isInUsCoverage(40.7, -74, ""), true);
 });
 
+test("each country uses its own alert service", () => {
+  assert.equal(core.getAlertSource({ latitude: 3.1, longitude: 101.7, country: "Malaysia" }), "malaysia");
+  assert.equal(core.getAlertSource({ latitude: 40.7, longitude: -74, country: "United States" }), "us");
+  assert.equal(core.getAlertSource({ latitude: 1.35, longitude: 103.8, country: "Singapore" }), null);
+});
+
+// shaped like the real feed on 22 December 2026
+const warning = (title, text, from, to) => ({
+  warning_issue: { issued: "2026-12-22T09:50:00", title_en: title },
+  valid_from: from || "2026-12-22T09:00:00",
+  valid_to: to === undefined ? "2026-12-22T14:00:00" : to,
+  heading_en: title.toUpperCase(),
+  text_en: text,
+  instruction_en: null
+});
+const storm = warning("Thunderstorms Warning", "Thunderstorms are expected over the state of Terengganu (Hulu Terengganu, Marang and Dungun) until 2:00 PM.");
+const seaText = "SECTION A: FOR MALAYSIAN WATERS 1) WARNING ON STRONG WINDS over the waters of East Johor • Kelantan. 2) THUNDERSTORMS WARNING over the waters of Straits Of Melaka.";
+const sea = (to) => warning("Strong Winds and Rough Seas Warning", seaText, undefined, to);
+const noon = Date.parse("2026-12-22T12:00:00+08:00");
+const inState = (region) => ({ name: "Somewhere", region, country: "Malaysia" });
+
+test("malaysian states are found from the region or the name", () => {
+  assert.equal(core.getMalaysianState(inState("Wilayah Persekutuan Kuala Lumpur")), "Kuala Lumpur");
+  assert.equal(core.getMalaysianState(inState("Pulau Pinang")), "Penang");
+  assert.equal(core.getMalaysianState({ name: "Kuala Terengganu", region: "" }), "Terengganu");
+  assert.equal(core.getMalaysianState({ name: "Your location", region: "" }), null);
+});
+
+test("malaysian warnings are matched by state", () => {
+  const list = [storm, sea("2026-12-22T17:00:00")];
+  const events = (region) => core.getMalaysianWarnings(list, inState(region), noon).items.map((item) => item.event);
+
+  assert.deepEqual(events("Terengganu"), ["Thunderstorms Warning"]);
+  assert.deepEqual(events("Johor"), ["Strong Winds and Rough Seas Warning"]);
+  assert.deepEqual(events("Selangor"), []);
+  assert.deepEqual(events("Melaka"), [], "the strait is not the state");
+  assert.equal(core.getMalaysianWarnings(list, inState("Selangor"), noon).elsewhere, 2);
+});
+
+test("a malaysian warning is kept when the state or the area is unclear", () => {
+  const vague = warning("Heavy Rain Warning", "Heavy rain is expected in several places.");
+  const peninsula = warning("Heavy Rain Warning", "Heavy rain is expected over Peninsular Malaysia.");
+  const count = (list, region) => core.getMalaysianWarnings(list, inState(region), noon).items.length;
+
+  assert.equal(count([storm, sea("2026-12-22T17:00:00")], ""), 2);
+  assert.equal(count([vague], "Sabah"), 1);
+  assert.equal(count([peninsula], "Perak"), 1);
+  assert.equal(count([peninsula], "Sabah"), 0);
+});
+
+test("malaysian warnings use malaysian time and skip old, repeated and empty entries", () => {
+  const get = (list, now) => core.getMalaysianWarnings(list, inState("Terengganu"), now).items;
+
+  assert.equal(get([storm], noon)[0].ends, "2026-12-22T06:00:00.000Z");
+  assert.equal(get([storm], Date.parse("2026-12-22T14:01:00+08:00")).length, 0);
+  assert.equal(get([warning("No Advisory", "No Tropical Cyclone system is observed", null, null)], noon).length, 0);
+  assert.equal(get([null, {}], noon).length, 0);
+
+  const repeated = core.getMalaysianWarnings([sea("2026-12-22T17:00:00"), sea("2026-12-27T23:59:59")], inState("Kelantan"), noon).items;
+  assert.equal(repeated.length, 1);
+  assert.equal(repeated[0].ends, null);
+  assert.match(repeated[0].endsNote, /several/);
+});
+
 test("the page opens a shared place, then the last search, then the default city", () => {
   const recent = [{ name: "Oslo", latitude: 59.91273, longitude: 10.74609 }];
   assert.equal(core.getStartCity("?place=Rome&lat=41.89&lon=12.48", recent).name, "Rome");

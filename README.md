@@ -20,7 +20,7 @@ You can save places, revisit recent searches, use your current location, switch 
 - Readings: humidity and dew point, wind with direction needle and gusts, pressure with 3-hour trend, visibility, UV now and today's peak, rain today
 - Next two hours: rain in 15-minute steps from Open-Meteo's model, labelled as a model estimate, not radar
 - Radar map: the past two hours of real radar from RainViewer with a play/pause timeline, loaded only when you open it
-- Official alerts from the US National Weather Service for US places, with the full text; elsewhere the page says plainly that it cannot show them
+- Official alerts from the US National Weather Service and MET Malaysia, with the full text; elsewhere the page says plainly that it cannot show them
 - Next 24 hours: temperature curve with rain chance bars and wind, readable by hover, tap or arrow keys
 - Seven days: highs and lows on one shared scale, colored by temperature, with rain chance and amount
 - Air quality (US AQI, PM2.5, PM10, ozone, nitrogen dioxide) and pollen where available
@@ -47,6 +47,7 @@ You can save places, revisit recent searches, use your current location, switch 
 - Open-Meteo forecast (including 15-minute data), geocoding and air quality APIs
 - RainViewer radar tiles and OpenStreetMap base map, shown with Leaflet 1.9.4 (loaded on demand with integrity hashes)
 - US National Weather Service alerts API
+- MET Malaysia warnings through the data.gov.my weather API
 - Service worker and web app manifest
 - Node's built-in test runner (`node:test`) for the pure logic
 - localStorage
@@ -114,7 +115,7 @@ Geolocation, the share link and offline support only work on `localhost`, `127.0
 
 ## Tests
 
-The pure logic (unit conversion, weather codes, the rain nowcast, share links, reordering, alert coverage, the forecast request) lives in `js/weather-core.js` and is tested with Node's built-in test runner. Node 18 or newer, no install step:
+The pure logic (unit conversion, weather codes, the rain nowcast, share links, reordering, alert coverage, matching Malaysian warnings to a state, the forecast request) lives in `js/weather-core.js` and is tested with Node's built-in test runner. Node 18 or newer, no install step:
 
 ```bash
 npm test
@@ -144,18 +145,19 @@ No API key is required.
 - Radar: [RainViewer](https://www.rainviewer.com/api.html) public API (no key, attribution shown on the map)
 - Map: [OpenStreetMap](https://www.openstreetmap.org/copyright) standard tiles (attribution shown on the map)
 - Alerts: [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (no key, US only)
+- Warnings for Malaysia: [MET Malaysia via data.gov.my](https://developer.data.gov.my/realtime-api/weather) (no key, CC BY 4.0, 4 requests a minute)
 - Place name for "use my location": BigDataCloud free client-side reverse geocoding (no key needed). If it fails, the app shows "Your location" instead.
 
 ## Data limits
 
-- Official alerts only come from the US National Weather Service, so they only appear for US places. Everywhere else HazCast says it cannot show them. The forecast notes are worked out from the forecast and say so.
+- Official alerts only cover the US and Malaysia. Everywhere else HazCast says it cannot show them. Malaysian warnings name places only in their text, so HazCast matches them by state, not by district, and sea warnings are included for coastal states. The forecast notes are worked out from the forecast and say so.
 - Radar is the past two hours only. RainViewer does not offer a radar forecast, and its tiles stop at zoom 7, so zooming further in shows enlarged tiles. Radar coverage varies by country.
 - Rain in the next two hours is Open-Meteo model data in 15-minute steps. It is native in Central Europe and North America and filled in from hourly data elsewhere.
 - Air quality is modelled (CAMS), not measured by a local sensor. Pollen is only available for Europe.
 
 ## Future Improvements
 
-- Official alerts for more countries (each needs its own source)
+- Official alerts for more countries than the US and Malaysia (each needs its own source)
 - A radar forecast, if a free keyless source becomes available
 - Backend with user accounts
 - React version of the app

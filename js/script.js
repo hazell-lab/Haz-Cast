@@ -6,7 +6,7 @@ const {
   getWeatherInfo, signed, splitUnit, escapeHtml, getCityId, getWindDirection, getUvLevel,
   getVisibilityLevel, localToMs, formatAge, formatDuration, tempColor, roundCoord, isValidCity,
   getAqiLevel, getAqiPosition, getPollenLevel, findHourIndex, getNowcast, moveItem,
-  placeToQuery, isInUsCoverage, weatherUrl, getForecastUrl, getStartCity, getWindUnit, getPressureUnit,
+  placeToQuery, getAlertSource, getMalaysianWarnings, weatherUrl, getForecastUrl, getStartCity, getWindUnit, getPressureUnit,
   formatPressureChange
 } = core;
 
@@ -15,6 +15,7 @@ const geocodingUrl = "https://geocoding-api.open-meteo.com/v1/search";
 const airQualityUrl = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const reverseGeocodeUrl = "https://api.bigdatacloud.net/data/reverse-geocode-client";
 const alertsUrl = "https://api.weather.gov/alerts/active";
+const malaysiaAlertsUrl = "https://api.data.gov.my/weather/warning/?limit=100";
 const radarListUrl = "https://api.rainviewer.com/public/weather-maps.json";
 
 // leaflet is only loaded when the radar is opened, pinned to one version with integrity hashes
@@ -154,6 +155,7 @@ let groundShown = false;
 let groundPending = false;
 let dragIndex = -1;
 let alerts = { status: "idle", items: [] };
+let malaysiaAlerts = { list: null, time: 0, request: null };
 
 //  api
 
@@ -256,10 +258,11 @@ async function getPlaceName(latitude, longitude) {
 
     return {
       name: data.city || data.locality || "Your location",
-      country: data.countryName || ""
+      country: data.countryName || "",
+      region: data.principalSubdivision || ""
     };
   } catch (error) {
-    return { name: "Your location", country: "" };
+    return { name: "Your location", country: "", region: "" };
   }
 }
 
@@ -876,7 +879,9 @@ async function handleLocationSuccess(position) {
   const city = {
     name: place.name,
     country: place.country,
-    region: "",
+    // only malaysia needs the state, to match its warnings.
+    // the region is part of a place's id, so adding it elsewhere would unlink places already saved
+    region: place.country === "Malaysia" ? place.region : "",
     latitude: latitude,
     longitude: longitude
   };
@@ -1142,7 +1147,7 @@ function renderNotices() {
 
   // official alerts come first and say where they are from
   alerts.items.slice(0, 2).forEach((alert) => {
-    notes.push({ strong: true, text: alert.event, source: "National Weather Service" });
+    notes.push({ strong: true, text: alert.event, source: alert.source });
   });
 
   // rain starting or stopping in the next two hours
@@ -1865,84 +1870,147 @@ const skyMotion = (() => {
 
 //  official alerts
 
-// get active alerts from the us national weather service
-// only us places are asked, the service does not cover anywhere else
+// each service covers its own country
+const alertSources = {
+  us: {
+    name: "National Weather Service",
+    site: "weather.gov",
+    link: (city) => `https://forecast.weather.gov/MapClick.php?lat=${roundCoord(city.latitude)}&lon=${roundCoord(city.longitude)}`,
+    load: loadUsAlerts
+  },
+  malaysia: {
+    name: "MET Malaysia",
+    site: "met.gov.my",
+    link: () => "https://www.met.gov.my/",
+    load: loadMalaysiaAlerts
+  }
+};
+
+// alerts from the us national weather service for one point
+async function loadUsAlerts(city) {
+  const data = await fetchJson(`${alertsUrl}?point=${roundCoord(city.latitude)},${roundCoord(city.longitude)}`);
+  const now = Date.now();
+  const items = (data.features || [])
+    .map((feature) => feature.properties || {})
+    .filter((alert) => alert.event && Date.parse(alert.ends || alert.expires || 0) > now)
+    .map((alert) => ({
+      event: String(alert.event),
+      severity: String(alert.severity || ""),
+      headline: String(alert.headline || ""),
+      area: String(alert.areaDesc || ""),
+      description: String(alert.description || ""),
+      instruction: String(alert.instruction || ""),
+      ends: alert.ends || alert.expires,
+      sender: String(alert.senderName || "National Weather Service")
+    }));
+
+  return { items };
+}
+
+// warnings from met malaysia. the list is for the whole country and the api allows
+// 4 requests a minute, so it is kept for 5 minutes and shared between places
+async function loadMalaysiaAlerts(city) {
+  const saved = malaysiaAlerts;
+
+  if (!saved.list || Date.now() - saved.time > 5 * 60 * 1000) {
+    if (!saved.request) {
+      saved.request = fetchJson(malaysiaAlertsUrl).finally(() => {
+        saved.request = null;
+      });
+    }
+
+    const list = await saved.request;
+    if (!Array.isArray(list)) throw new Error("api error");
+    saved.list = list;
+    saved.time = Date.now();
+  }
+
+  return getMalaysianWarnings(saved.list, city, Date.now());
+}
+
+// get official alerts from the service that covers this place
 async function loadAlerts(city) {
   const cityId = getCityId(city);
+  const source = getAlertSource(city);
 
-  if (!isInUsCoverage(city.latitude, city.longitude, city.country)) {
+  if (!source) {
     alerts = { status: "unsupported", items: [], cityId };
     renderAlerts();
     return;
   }
 
   if (alerts.cityId !== cityId || alerts.status !== "ok") {
-    alerts = { status: "loading", items: [], cityId };
+    alerts = { status: "loading", items: [], cityId, source };
     renderAlerts();
   }
 
   try {
-    const data = await fetchJson(`${alertsUrl}?point=${roundCoord(city.latitude)},${roundCoord(city.longitude)}`);
+    const result = await alertSources[source].load(city);
     if (!currentCity || getCityId(currentCity) !== cityId) return;
 
-    const now = Date.now();
-    const items = (data.features || [])
-      .map((feature) => feature.properties || {})
-      .filter((alert) => alert.event && Date.parse(alert.ends || alert.expires || 0) > now)
-      .map((alert) => ({
-        event: String(alert.event),
-        severity: String(alert.severity || ""),
-        headline: String(alert.headline || ""),
-        area: String(alert.areaDesc || ""),
-        description: String(alert.description || ""),
-        instruction: String(alert.instruction || ""),
-        ends: alert.ends || alert.expires,
-        sender: String(alert.senderName || "National Weather Service")
-      }));
-
-    alerts = { status: "ok", items, cityId };
+    const items = result.items.map((alert) => ({ ...alert, source: alertSources[source].name }));
+    alerts = { ...result, status: "ok", items, cityId, source };
   } catch (error) {
     if (!currentCity || getCityId(currentCity) !== cityId) return;
-    alerts = { status: "error", items: [], cityId };
+    alerts = { status: "error", items: [], cityId, source };
   }
 
   renderAlerts();
   renderNotices();
 }
 
+// what to say when nothing matches this place
+function getNoAlertsText(link) {
+  if (alerts.source !== "malaysia") {
+    return "No active National Weather Service alerts for this point.";
+  }
+
+  const elsewhere = alerts.elsewhere
+    ? ` ${alerts.elsewhere} active elsewhere in Malaysia, <a href="${link}" target="_blank" rel="noopener">see met.gov.my</a>.`
+    : "";
+
+  return `${alerts.state ? `No active MET Malaysia warning names ${alerts.state}.` : "No active MET Malaysia warnings."}${elsewhere}`;
+}
+
 // show alerts, or say plainly why there are none
 function renderAlerts() {
   const place = currentCity ? escapeHtml(currentCity.country || currentCity.name) : "this place";
-  const link = currentCity
-    ? `https://forecast.weather.gov/MapClick.php?lat=${roundCoord(currentCity.latitude)}&lon=${roundCoord(currentCity.longitude)}`
-    : "https://www.weather.gov/";
 
   if (alerts.status === "unsupported") {
-    alertsBody.innerHTML = `<p class="alerts-line">Not available for ${place}. HazCast only reads official alerts from the US National Weather Service, so check your national weather service for warnings.</p>`;
+    alertsBody.innerHTML = `<p class="alerts-line">Not available for ${place}. HazCast only reads official alerts for the US and Malaysia, so check your national weather service for warnings.</p>`;
     return;
   }
 
-  if (alerts.status === "loading" || alerts.status === "idle") {
-    alertsBody.innerHTML = '<p class="alerts-line">Checking the National Weather Service…</p>';
+  const source = alertSources[alerts.source];
+
+  if (alerts.status === "idle" || alerts.status === "loading" || !source) {
+    alertsBody.innerHTML = `<p class="alerts-line">Checking ${source ? source.name : "official alerts"}…</p>`;
     return;
   }
+
+  const link = source.link(currentCity);
 
   if (alerts.status === "error") {
-    alertsBody.innerHTML = `<p class="alerts-line">Could not reach the National Weather Service. <a href="${link}" target="_blank" rel="noopener">Check weather.gov</a> for alerts.</p>`;
+    alertsBody.innerHTML = `<p class="alerts-line"><span>Could not reach ${source.name}. <a href="${link}" target="_blank" rel="noopener">Check ${source.site}</a> for alerts.</span></p>`;
     return;
   }
 
   if (alerts.items.length === 0) {
-    alertsBody.innerHTML = '<p class="alerts-line"><span class="alerts-clear" aria-hidden="true"></span>No active National Weather Service alerts for this point.</p>';
+    alertsBody.innerHTML = `<p class="alerts-line"><span class="alerts-clear" aria-hidden="true"></span><span>${getNoAlertsText(link)}</span></p>`;
     return;
   }
 
+  // without a state every warning is listed, so say that they may be for somewhere else
+  const unsure = alerts.source === "malaysia" && !alerts.state
+    ? '<p class="alerts-line">HazCast does not know which state this is, so these are all the warnings for Malaysia.</p>'
+    : "";
   const timezone = weatherData ? weatherData.timezone : undefined;
 
-  alertsBody.innerHTML = `<ul class="alerts-list">${alerts.items.map((alert) => {
+  alertsBody.innerHTML = `${unsure}<ul class="alerts-list">${alerts.items.map((alert) => {
     const until = alert.ends
       ? new Date(alert.ends).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: timezone })
       : "";
+    const when = until ? `until ${until}` : alert.endsNote;
 
     return `
       <li class="alert-item${/extreme|severe/i.test(alert.severity) ? " is-severe" : ""}">
@@ -1950,14 +2018,14 @@ function renderAlerts() {
           <summary>
             <svg aria-hidden="true"><use href="#i-alert"/></svg>
             <strong>${escapeHtml(alert.event)}</strong>
-            ${until ? `<span>until ${escapeHtml(until)}</span>` : ""}
+            ${when ? `<span>${escapeHtml(when)}</span>` : ""}
           </summary>
           <div class="alert-text">
             ${alert.headline ? `<p><strong>${escapeHtml(alert.headline)}</strong></p>` : ""}
             ${alert.area ? `<p class="alert-area">${escapeHtml(alert.area)}</p>` : ""}
             ${alert.description ? `<p class="alert-description">${escapeHtml(alert.description)}</p>` : ""}
             ${alert.instruction ? `<p class="alert-description">${escapeHtml(alert.instruction)}</p>` : ""}
-            <p class="alert-source">Issued by ${escapeHtml(alert.sender)}. <a href="${link}" target="_blank" rel="noopener">Full details on weather.gov</a></p>
+            <p class="alert-source">Issued by ${escapeHtml(alert.sender)}. <a href="${link}" target="_blank" rel="noopener">Full details on ${source.site}</a></p>
           </div>
         </details>
       </li>

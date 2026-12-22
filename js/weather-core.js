@@ -431,6 +431,121 @@
     return latitude > 18 && latitude < 72 && longitude > -180 && longitude < -65;
   }
 
+  // which official alert service covers a place, or null
+  function getAlertSource(city) {
+    if (/^malaysia$/i.test((city.country || "").trim())) return "malaysia";
+    return isInUsCoverage(city.latitude, city.longitude, city.country) ? "us" : null;
+  }
+
+  // malaysian warnings have no coordinates, they only name states and districts in the text.
+  // these patterns find a state in a warning, and in the region a city search returns
+  const malaysianStates = {
+    "Johor": /\bjohore?\b/i,
+    "Kedah": /\bkedah\b/i,
+    "Kelantan": /\bkelantan\b/i,
+    "Kuala Lumpur": /\bkuala lumpur\b/i,
+    "Labuan": /\blabuan\b/i,
+    "Melaka": /\b(melaka|malacca)\b/i,
+    "Negeri Sembilan": /\bneg(e)?ri sembilan\b/i,
+    "Pahang": /\bpahang\b/i,
+    "Penang": /\b(penang|pulau pinang)\b/i,
+    "Perak": /\bperak\b/i,
+    "Perlis": /\bperlis\b/i,
+    "Putrajaya": /\bputrajaya\b/i,
+    "Sabah": /\bsabah\b/i,
+    "Sarawak": /\bsarawak\b/i,
+    "Selangor": /\bselangor\b/i,
+    "Terengganu": /\bterengganu\b/i
+  };
+  const statesOnBorneo = ["Labuan", "Sabah", "Sarawak"];
+
+  function getMalaysianState(city) {
+    const find = (text) => Object.keys(malaysianStates).find((state) => malaysianStates[state].test(text || ""));
+    return find(city.region) || find(city.name) || null;
+  }
+
+  // every state a warning names
+  function getWarnedStates(text) {
+    // the strait is a sea area, not the state
+    const land = text.replace(/straits? of (melaka|malacca)/gi, "");
+    const wholePeninsula = /\bpeninsular?\b/i.test(land);
+
+    return Object.keys(malaysianStates).filter((state) => (
+      malaysianStates[state].test(land) || (wholePeninsula && !statesOnBorneo.includes(state))
+    ));
+  }
+
+  // pick the met malaysia warnings that matter for one place.
+  // when the state or the area is unclear the warning is kept, hiding a real one would be worse
+  function getMalaysianWarnings(list, city, nowMs) {
+    const state = getMalaysianState(city);
+    const merged = new Map();
+
+    list.forEach((entry) => {
+      const issue = (entry && entry.warning_issue) || {};
+      const title = String(issue.title_en || entry?.heading_en || "").trim();
+      const text = String(entry?.text_en || "").trim();
+
+      // the feed also has "No Advisory" entries, which are not warnings
+      if (!title || /^no\b/i.test(title)) return;
+
+      // times are malaysian time without a zone
+      const ends = entry.valid_to ? Date.parse(`${entry.valid_to}+08:00`) : NaN;
+      const issued = Date.parse(`${issue.issued}+08:00`);
+      const active = Number.isNaN(ends) ? nowMs - issued < 48 * 3600000 : ends > nowMs;
+      if (!active) return;
+
+      // one warning is repeated for each period it covers
+      const key = `${title}|${text}`;
+      const known = merged.get(key);
+
+      if (known) {
+        known.ends.add(ends);
+        return;
+      }
+
+      merged.set(key, { title, text, entry, ends: new Set([ends]) });
+    });
+
+    const all = [...merged.values()].map(({ title, text, entry, ends }) => {
+      const heading = String(entry.heading_en || "");
+      const states = getWarnedStates(`${title} ${heading} ${text}`);
+      const sea = /\bseas?\b|\bwaters\b|\bmarine\b/i.test(`${title} ${heading}`);
+      const end = ends.size === 1 ? [...ends][0] : NaN;
+      let area = "";
+
+      if (state && states.includes(state)) {
+        area = sea
+          ? `For the sea off ${state}. The text says which waters.`
+          : `Names ${state}. The text says which districts.`;
+      } else if (states.length === 0) {
+        area = "The text does not name a state HazCast knows, so this is shown for all of Malaysia.";
+      }
+
+      return {
+        event: title,
+        severity: /\b(danger|severe|red)\b/i.test(`${title} ${heading}`) ? "severe" : "",
+        // the heading gives the highest level anywhere in the text, which may not be the level here
+        headline: "",
+        area,
+        // put each numbered part on its own line
+        description: text.replace(/\s+(?=SECTION [A-Z]:|\d+\) [A-Z])/g, "\n"),
+        instruction: String(entry.instruction_en || ""),
+        ends: Number.isNaN(end) ? null : new Date(end).toISOString(),
+        endsNote: ends.size > 1 ? "several end times" : "",
+        sender: "MET Malaysia",
+        sea,
+        states
+      };
+    });
+
+    const items = all
+      .filter((item) => !state || item.states.length === 0 || item.states.includes(state))
+      .sort((a, b) => Number(a.sea) - Number(b.sea));
+
+    return { state, items, elsewhere: all.length - items.length };
+  }
+
   const core = {
     weatherCodes,
     getWeatherInfo,
@@ -451,6 +566,9 @@
     getAqiPosition,
     getPollenLevel,
     convertTemp,
+    getAlertSource,
+    getMalaysianState,
+    getMalaysianWarnings,
     getWindUnit,
     getPressureUnit,
     formatWind,

@@ -48,7 +48,7 @@
       <dl class="cs-facts">
         <div><dt>Role</dt><dd>Design and front-end</dd></div>
         <div><dt>Stack</dt><dd>HTML, CSS, vanilla JavaScript, no build step</dd></div>
-        <div><dt>Data</dt><dd>Open-Meteo, RainViewer, US National Weather Service</dd></div>
+        <div><dt>Data</dt><dd>Open-Meteo, RainViewer, US National Weather Service, MET Malaysia</dd></div>
         <div><dt>Keys or backend</dt><dd>None</dd></div>
       </dl>
     </section>
@@ -111,7 +111,8 @@
         <p>The rule for the whole project was simple: never show a number the data did not give us, and always say where it came from.</p>
         <ul class="cs-bullets">
           <li><strong>Live or saved.</strong> The last forecast for each place is kept. It shows straight away marked "saved" with its age, then is replaced by live data. Offline or rate-limited, the saved copy stays with a retry.</li>
-          <li><strong>Forecast notes are not warnings.</strong> Notes like "heavy rain possible around 4 PM" are labelled "from the forecast". Official alerts come only from the US National Weather Service and are labelled with it. Everywhere else the page says plainly that it cannot show them.</li>
+          <li><strong>Forecast notes are not warnings.</strong> Notes like "heavy rain possible around 4 PM" are labelled "from the forecast". Official alerts come only from the US National Weather Service and MET Malaysia and are labelled with their source. Everywhere else the page says plainly that it cannot show them.</li>
+          <li><strong>When unsure, show the warning.</strong> Malaysian warnings have no coordinates, only state and district names in the text. HazCast matches them by state, and if the state or the area is unclear it shows the warning instead of hiding it.</li>
           <li><strong>Rain in the next two hours</strong> uses Open-Meteo's 15-minute model data and says so: "model estimate, not radar".</li>
           <li><strong>Radar is the past two hours only.</strong> RainViewer no longer offers a radar forecast, so the timeline stops at now, and the page says a clear area can mean no radar coverage, not no rain.</li>
           <li><strong>Location is rounded</strong> to about 1 km before it is sent anywhere or saved.</li>
@@ -143,7 +144,7 @@
     <section class="cs-section">
       <h2>What I would do next</h2>
       <div class="cs-text">
-        <p>Official alerts outside the US need a separate source for each country, often with keys or licences, so they are left out rather than half done. I would also like a radar forecast if a free, keyless source appears.</p>
+        <p>Every country needs its own source for official alerts, often with keys or licences, so only the US and Malaysia are covered and the rest are left out rather than half done. I would also like a radar forecast if a free, keyless source appears.</p>
       </div>
     </section>
 
@@ -154,7 +155,7 @@
   </main>
 
   <footer class="cs-foot">
-    <p>HazCast by Hazim Aqil · weather data by Open-Meteo, radar by RainViewer, alerts by the US National Weather Service</p>
+    <p>HazCast by Hazim Aqil · weather data by Open-Meteo, radar by RainViewer, alerts by the US National Weather Service and MET Malaysia (via data.gov.my, CC BY 4.0)</p>
   </footer>
 </body>
 </html>
