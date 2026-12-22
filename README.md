@@ -50,7 +50,7 @@ You can save places, revisit recent searches, use your current location, switch 
 - Node's built-in test runner (`node:test`) for the pure logic
 - localStorage
 - Browser Geolocation API
-- Google Fonts (Archivo, using its width axis)
+- Archivo variable font, using its width axis, hosted with the site ([SIL Open Font License](assets/fonts/OFL.txt))
 
 ## JavaScript Concepts Demonstrated
 
@@ -88,6 +88,7 @@ Haz-Cast/
 ├── tests/
 │   └── core.test.js
 ├── assets/
+│   ├── fonts/           # archivo and its license
 │   └── icons/           # favicon and app icons
 ├── docs/
 │   ├── design-audit.md
@@ -112,7 +113,7 @@ Geolocation, the share link and offline support only work on `localhost`, `127.0
 
 ## Tests
 
-The pure logic (unit conversion, weather codes, the rain nowcast, share links, reordering, alert coverage) lives in `js/weather-core.js` and is tested with Node's built-in test runner. Node 18 or newer, no install step:
+The pure logic (unit conversion, weather codes, the rain nowcast, share links, reordering, alert coverage, the forecast request) lives in `js/weather-core.js` and is tested with Node's built-in test runner. Node 18 or newer, no install step:
 
 ```bash
 npm test
@@ -130,7 +131,7 @@ Measured on the live GitHub Pages site with Lighthouse 12.8 on 8 December 2026, 
 | App, mobile | 86–94 | 100 | 100 | 100 |
 | Case study, mobile | 90–99 | 100 | 100 | 100 |
 
-On mobile the largest paint is the temperature, which waits for the live forecast, so the score moves with Open-Meteo's response time and varies from run to run. To keep that wait short, the page paints the sky first and draws the sections below it a frame later, skips layout of sections that are off screen, and does not hold the first paint for the web font or the scripts.
+On mobile the largest paint is the temperature, which waits for the live forecast, so the score moves with Open-Meteo's response time and varies from run to run. To keep that wait short, the page asks for the forecast before its scripts have loaded, paints the sky first and draws the sections below it a frame later, skips layout of sections that are off screen, and does not hold the first paint for the web font or the scripts.
 
 ## API Setup
 

@@ -2,7 +2,7 @@
 // keeps the app itself available offline. weather data is not cached here,
 // the app saves its own copy of the last forecast per place and labels it as saved data
 
-const version = "hazcast-v1";
+const version = "hazcast-v2";
 
 const appFiles = [
   "./",
@@ -11,13 +11,11 @@ const appFiles = [
   "./js/weather-core.js",
   "./js/script.js",
   "./manifest.webmanifest",
+  "./assets/fonts/archivo-latin.woff2",
   "./assets/icons/favicon.svg",
   "./assets/icons/icon-192.png",
   "./assets/icons/icon-512.png"
 ];
-
-// fonts can be reused as they are, they never change at the same address
-const fontHosts = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -42,17 +40,17 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
 
-  // app files: try the network first so updates show up, fall back to the copy
-  if (url.origin === self.location.origin) {
-    event.respondWith(networkFirst(request));
+  // map tiles, weather, alerts and radar go straight to the network
+  if (url.origin !== self.location.origin) return;
+
+  // the fonts do not change, so use the copy. a new font needs a new version above
+  if (url.pathname.includes("/assets/fonts/")) {
+    event.respondWith(cacheFirst(request));
     return;
   }
 
-  if (fontHosts.includes(url.hostname)) {
-    event.respondWith(cacheFirst(request));
-  }
-
-  // everything else (weather, alerts, radar, map tiles) goes straight to the network
+  // app files: try the network first so updates show up, fall back to the copy
+  event.respondWith(networkFirst(request));
 });
 
 async function networkFirst(request) {
@@ -75,6 +73,6 @@ async function cacheFirst(request) {
   if (saved) return saved;
 
   const response = await fetch(request);
-  if (response.ok || response.type === "opaque") cache.put(request, response.clone());
+  if (response.ok) cache.put(request, response.clone());
   return response;
 }

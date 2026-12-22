@@ -1,6 +1,9 @@
 // tests for the pure helpers in js/weather-core.js
 // run with: npm test
+const fs = require("node:fs");
+const path = require("node:path");
 const test = require("node:test");
+const vm = require("node:vm");
 const assert = require("node:assert/strict");
 const core = require("../js/weather-core.js");
 
@@ -140,4 +143,53 @@ test("us alert coverage check", () => {
   assert.equal(core.isInUsCoverage(51.5, -0.1, "United Kingdom"), false);
   assert.equal(core.isInUsCoverage(43.6, -79.4, "Canada"), false);
   assert.equal(core.isInUsCoverage(40.7, -74, ""), true);
+});
+
+test("the page opens a shared place, then the last search, then the default city", () => {
+  const recent = [{ name: "Oslo", latitude: 59.91273, longitude: 10.74609 }];
+  assert.equal(core.getStartCity("?place=Rome&lat=41.89&lon=12.48", recent).name, "Rome");
+  assert.equal(core.getStartCity("", recent).name, "Oslo");
+  assert.equal(core.getStartCity("", []).name, "Kuala Lumpur");
+});
+
+// runs the small script in index.html that asks for the forecast before the app has loaded
+function runEarlyRequest(search, storage) {
+  const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1])
+    .find((script) => script.includes("earlyForecast"));
+  const asked = [];
+  const window = {};
+
+  vm.runInNewContext(code, {
+    window, URLSearchParams, AbortController,
+    location: { search },
+    localStorage: { getItem: (key) => storage[key] ?? null },
+    fetch: (url) => {
+      asked.push(url);
+      return Promise.resolve();
+    }
+  });
+
+  return asked;
+}
+
+test("the early forecast request is the one the app would make", () => {
+  const recent = [{ name: "Oslo", latitude: 59.91273, longitude: 10.74609 }];
+  const places = [
+    ["", []],
+    ["", recent],
+    ["?place=New+York&country=United+States&lat=40.7128&lon=-74.006", recent],
+    ["?place=Quito&lat=0&lon=-78.5", []],
+    ["?utm_source=mail", recent]
+  ];
+
+  places.forEach(([search, saved]) => {
+    const storage = saved.length ? { "hazcast-recent": JSON.stringify(saved) } : {};
+    assert.deepEqual(runEarlyRequest(search, storage), [core.getForecastUrl(core.getStartCity(search, saved))]);
+  });
+});
+
+test("the early forecast request stays quiet when the place is broken", () => {
+  assert.deepEqual(runEarlyRequest("?place=X&lat=abc&lon=1", {}), []);
+  assert.deepEqual(runEarlyRequest("", { "hazcast-recent": "not json" }), []);
 });

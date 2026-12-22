@@ -29,18 +29,41 @@
     }
   </script>
 
+  <!-- ask for the forecast now instead of after the scripts have loaded, so it shows sooner.
+       script.js only uses it if the address is exactly the one it wants (a test compares them) -->
+  <script>
+    try {
+      const query = new URLSearchParams(location.search);
+      const shared = query.get("place") && query.get("lat") && query.get("lon");
+      const recent = JSON.parse(localStorage.getItem("hazcast-recent") || "[]")[0];
+      const round = (value) => Math.round(Number(value) * 100) / 100;
+      const [lat, lon] = shared ? [round(query.get("lat")), round(query.get("lon"))]
+        : recent ? [recent.latitude, recent.longitude] : [3.1412, 101.6865];
+
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+          + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,cloud_cover,visibility,uv_index"
+          + "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day,visibility,wind_speed_10m,wind_direction_10m,pressure_msl"
+          + "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum,daylight_duration"
+          + "&minutely_15=precipitation,precipitation_probability&forecast_minutely_15=12"
+          + "&timezone=auto&forecast_days=7&past_hours=3";
+        const controller = new AbortController();
+        const response = fetch(url, { signal: controller.signal });
+        response.catch(() => {}); // script.js reports the error
+        window.earlyForecast = { url, controller, response };
+      }
+    } catch (error) {
+      // script.js asks for the forecast itself
+    }
+  </script>
+
   <!-- favicon -->
   <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
 
-  <!-- google fonts: archivo with its width axis -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
-  <!-- loaded without blocking the first paint: text shows in the fallback font, then swaps -->
-  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet"></noscript>
+  <!-- archivo, hosted here. text shows in the fallback font until it arrives -->
+  <link rel="preload" href="assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 
   <!-- main styles -->
   <link rel="stylesheet" href="css/style.css">

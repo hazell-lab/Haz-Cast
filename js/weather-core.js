@@ -316,6 +316,76 @@
     };
   }
 
+  const weatherUrl = "https://api.open-meteo.com/v1/forecast";
+
+  // weather fields to request
+  const currentFields = [
+    "temperature_2m",
+    "relative_humidity_2m",
+    "apparent_temperature",
+    "is_day",
+    "precipitation",
+    "weather_code",
+    "pressure_msl",
+    "wind_speed_10m",
+    "wind_direction_10m",
+    "wind_gusts_10m",
+    "dew_point_2m",
+    "cloud_cover",
+    "visibility",
+    "uv_index"
+  ];
+
+  const hourlyFields = [
+    "temperature_2m",
+    "precipitation_probability",
+    "precipitation",
+    "weather_code",
+    "is_day",
+    "visibility",
+    "wind_speed_10m",
+    "wind_direction_10m",
+    "pressure_msl"
+  ];
+
+  const dailyFields = [
+    "weather_code",
+    "temperature_2m_max",
+    "temperature_2m_min",
+    "sunrise",
+    "sunset",
+    "uv_index_max",
+    "precipitation_probability_max",
+    "precipitation_sum",
+    "daylight_duration"
+  ];
+
+  // the full forecast request for a city
+  // past_hours gives three earlier hours, used for the pressure trend
+  // index.html starts this same request early, so change both together (a test compares them)
+  function getForecastUrl(city) {
+    return `${weatherUrl}?latitude=${city.latitude}&longitude=${city.longitude}`
+      + `&current=${currentFields.join(",")}`
+      + `&hourly=${hourlyFields.join(",")}`
+      + `&daily=${dailyFields.join(",")}`
+      + "&minutely_15=precipitation,precipitation_probability&forecast_minutely_15=12"
+      + "&timezone=auto&forecast_days=7&past_hours=3";
+  }
+
+  // city used the first time the app opens
+  const defaultCity = {
+    name: "Kuala Lumpur",
+    country: "Malaysia",
+    region: "Kuala Lumpur",
+    latitude: 3.1412,
+    longitude: 101.6865
+  };
+
+  // a shared place opens first, then the last searched city, then the default city
+  function getStartCity(search, recentSearches) {
+    return queryToPlace(search) || recentSearches[0] || defaultCity;
+  }
+
   // rough check for places the us weather service covers, used before asking it for alerts
   function isInUsCoverage(latitude, longitude, country) {
     if (country && /^(united states|usa$|us$|puerto rico|guam)/i.test(country.trim())) return true;
@@ -351,7 +421,10 @@
     moveItem,
     placeToQuery,
     queryToPlace,
-    isInUsCoverage
+    isInUsCoverage,
+    weatherUrl,
+    getForecastUrl,
+    getStartCity
   };
 
   if (typeof module !== "undefined" && module.exports) {

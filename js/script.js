@@ -6,12 +6,11 @@ const {
   getWeatherInfo, signed, splitUnit, escapeHtml, getCityId, getWindDirection, getUvLevel,
   getVisibilityLevel, localToMs, formatAge, formatDuration, tempColor, roundCoord, isValidCity,
   getAqiLevel, getAqiPosition, getPollenLevel, findHourIndex, getNowcast, moveItem,
-  placeToQuery, queryToPlace, isInUsCoverage
+  placeToQuery, isInUsCoverage, weatherUrl, getForecastUrl, getStartCity
 } = core;
 
 // api addresses
 const geocodingUrl = "https://geocoding-api.open-meteo.com/v1/search";
-const weatherUrl = "https://api.open-meteo.com/v1/forecast";
 const airQualityUrl = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const reverseGeocodeUrl = "https://api.bigdatacloud.net/data/reverse-geocode-client";
 const alertsUrl = "https://api.weather.gov/alerts/active";
@@ -25,48 +24,7 @@ const leafletFiles = {
   jsHash: "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
 };
 
-// weather fields to request
-const currentFields = [
-  "temperature_2m",
-  "relative_humidity_2m",
-  "apparent_temperature",
-  "is_day",
-  "precipitation",
-  "weather_code",
-  "pressure_msl",
-  "wind_speed_10m",
-  "wind_direction_10m",
-  "wind_gusts_10m",
-  "dew_point_2m",
-  "cloud_cover",
-  "visibility",
-  "uv_index"
-];
-
-const hourlyFields = [
-  "temperature_2m",
-  "precipitation_probability",
-  "precipitation",
-  "weather_code",
-  "is_day",
-  "visibility",
-  "wind_speed_10m",
-  "wind_direction_10m",
-  "pressure_msl"
-];
-
-const dailyFields = [
-  "weather_code",
-  "temperature_2m_max",
-  "temperature_2m_min",
-  "sunrise",
-  "sunset",
-  "uv_index_max",
-  "precipitation_probability_max",
-  "precipitation_sum",
-  "daylight_duration"
-];
-
+// air quality fields to request
 const airFields = [
   "us_aqi",
   "pm2_5",
@@ -101,15 +59,6 @@ const maxCached = 8;
 
 // refresh the weather every 10 minutes
 const refreshTime = 10 * 60 * 1000;
-
-// city used the first time the app opens
-const defaultCity = {
-  name: "Kuala Lumpur",
-  country: "Malaysia",
-  region: "Kuala Lumpur",
-  latitude: 3.1412,
-  longitude: 101.6865
-};
 
 // page elements
 const masthead = document.getElementById("masthead");
@@ -205,11 +154,13 @@ let alerts = { status: "idle", items: [] };
 // requests give up after 12 seconds so a slow network falls back to saved data
 async function fetchJson(url) {
   let response;
-  const controller = new AbortController();
+  // index.html may have started this same request while the page was loading
+  const early = takeEarlyForecast(url);
+  const controller = early ? early.controller : new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
 
   try {
-    response = await fetch(url, { signal: controller.signal });
+    response = await (early ? early.response : fetch(url, { signal: controller.signal }));
   } catch (error) {
     throw new Error("network error");
   } finally {
@@ -225,6 +176,15 @@ async function fetchJson(url) {
   }
 
   return await response.json();
+}
+
+// the forecast request started by index.html, only if it is for exactly this address
+function takeEarlyForecast(url) {
+  const early = window.earlyForecast;
+  if (!early || early.url !== url) return null;
+
+  window.earlyForecast = null;
+  return early;
 }
 
 // find cities that match a name
@@ -265,16 +225,8 @@ async function getCoordinates(query) {
 }
 
 // get weather data for a city
-// past_hours gives three earlier hours, used for the pressure trend
 async function getWeather(city) {
-  const url = `${weatherUrl}?latitude=${city.latitude}&longitude=${city.longitude}`
-    + `&current=${currentFields.join(",")}`
-    + `&hourly=${hourlyFields.join(",")}`
-    + `&daily=${dailyFields.join(",")}`
-    + "&minutely_15=precipitation,precipitation_probability&forecast_minutely_15=12"
-    + "&timezone=auto&forecast_days=7&past_hours=3";
-
-  return await fetchJson(url);
+  return await fetchJson(getForecastUrl(city));
 }
 
 // get air quality for a city. this never throws, the page works without it
@@ -2644,9 +2596,9 @@ function init() {
   updateMasthead();
 
   // open a shared place, then the last searched city, then the default city
-  const sharedCity = queryToPlace(location.search);
-  const startCity = sharedCity || (recentSearches.length > 0 ? recentSearches[0] : defaultCity);
-  showCityWeather(startCity, false);
+  showCityWeather(getStartCity(location.search, recentSearches), false);
+  // it is only good for this first load, a later one must ask again
+  window.earlyForecast = null;
   loadFavoriteTemps();
 
   // keep the clock, the sun and the weather updated
