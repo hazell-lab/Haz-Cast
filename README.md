@@ -125,17 +125,17 @@ GitHub Actions runs the same tests on Node 18 and 22 for every push to `main` an
 
 ## Lighthouse
 
-Measured on the live GitHub Pages site with Lighthouse 12.8 on 22 December 2026, five runs for the app on mobile and three for the others (live API data):
+Measured on the live GitHub Pages site with [PageSpeed Insights](https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fhazell-lab.github.io%2FHaz-Cast%2F&form_factor=mobile) (Lighthouse 13.9) on 22 December 2026, three runs for the app on mobile and one for the others. The link runs the test again:
 
 | | Performance | Accessibility | Best practices | SEO |
 | --- | --- | --- | --- | --- |
-| App, desktop | 86–96 | 100 | 100 | 100 |
-| App, mobile | 63–76 | 100 | 100 | 100 |
-| Case study, mobile | 99–100 | 100 | 100 | 100 |
+| App, desktop | 100 | 100 | 100 | 100 |
+| App, mobile | 99 | 100 | 100 | 100 |
+| Case study, mobile | 100 | 100 | 100 | 100 |
 
-On mobile the largest paint is the temperature, which waits for the live forecast, so the score moves with Open-Meteo's response time and varies from run to run. To keep that wait short, the page asks for the forecast before its scripts have loaded, paints the sky first and draws the sections below it a frame later, skips layout of sections that are off screen, and does not hold the first paint for the web font or the scripts.
+On mobile the largest paint is the temperature, which waits for the live forecast, so the score can move with Open-Meteo's response time. To keep that wait short, the page asks for the forecast before its scripts have loaded, paints the sky first and draws the sections below it a frame later, skips layout of sections that are off screen, and does not hold the first paint for the web font or the scripts.
 
-The mobile score also swings between runs of the same code: one version, tested as a local copy, scored from 67 to 95 within a few minutes. In a slow run recorded in detail, most of the blocking time came from one 483 ms task that used 1 ms of processor time, so the browser was waiting rather than running the app's code. Lighthouse multiplies that wait by four to imitate a slow phone.
+Runs on your own computer can score lower: on the development machine the same page got 63–76 on mobile, mostly from pauses that did not appear in the PageSpeed Insights runs.
 
 ## API Setup
 
