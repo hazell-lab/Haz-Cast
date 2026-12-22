@@ -625,6 +625,8 @@ a {
 .search {
   justify-self: center;
   width: min(100%, 520px);
+  /* let the search box shrink instead of widening the header */
+  min-width: 0;
 }
 
 .search-field {

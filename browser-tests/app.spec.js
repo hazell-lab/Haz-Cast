@@ -170,9 +170,13 @@ for (const width of [320, 360, 768, 1280]) {
       await savePlaces(page);
       await openPage(page, dungun);
 
-      // the page hides sideways overflow, so measure the parts themselves
-      const outside = await page.evaluate(() => [".wordmark", ".controls", ".search", ".outside", ".compare", ".unit-picks", ".footer-inner"]
-        .filter((name) => document.querySelector(name).getBoundingClientRect().right > document.documentElement.clientWidth + 0.5));
+      // the page hides sideways overflow, so measure the parts themselves.
+      // the header's own box always ends at the page margin, and nothing may go past it
+      const outside = await page.evaluate(() => {
+        const right = (name) => document.querySelector(name).getBoundingClientRect().right;
+        return [".wordmark", ".controls", ".search", ".outside", ".compare", ".unit-picks", ".footer-inner"]
+          .filter((name) => right(name) > right(".masthead-inner") + 0.5);
+      });
       expect(outside).toEqual([]);
     });
   }
