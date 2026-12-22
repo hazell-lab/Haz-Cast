@@ -141,11 +141,11 @@ GitHub Actions runs the first tests on Node 18 and 22, and the browser tests in 
 
 ## Lighthouse
 
-Measured on the live GitHub Pages site with [PageSpeed Insights](https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fhazell-lab.github.io%2FHaz-Cast%2F&form_factor=mobile) (Lighthouse 13.9) on 22 December 2026, three runs for the app on mobile and one for the others. This was before the Malay version, the best time outside and the place comparison were added. The link runs the test again:
+Measured on the live GitHub Pages site with [PageSpeed Insights](https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fhazell-lab.github.io%2FHaz-Cast%2F&form_factor=mobile) (Lighthouse 13.9) on 22 December 2026, three runs for the app and one for the case study. The link runs the test again:
 
 | | Performance | Accessibility | Best practices | SEO |
 | --- | --- | --- | --- | --- |
-| App, desktop | 100 | 100 | 100 | 100 |
+| App, desktop | 99–100 | 100 | 100 | 100 |
 | App, mobile | 99 | 100 | 100 | 100 |
 | Case study, mobile | 100 | 100 | 100 | 100 |
 
