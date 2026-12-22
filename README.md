@@ -130,14 +130,15 @@ npm test
 
 They also fail if any text in the app has no Malay version.
 
-The browser tests use the app like a visitor: search, units, language, warnings, saved places, offline mode, layout at four widths, and accessibility checks with axe in both languages and both themes. They use made-up weather, so they give the same result every day. They need Node 20 or newer and Google Chrome:
+The browser tests use the app like a visitor: search, units, language, warnings, saved places, offline mode, layout at four widths, and accessibility checks with axe in both languages and both themes. They use made-up weather, so they give the same result every day. They run in Google Chrome and in WebKit, the engine Safari uses, at iPhone size. They need Node 20 or newer and Google Chrome:
 
 ```bash
 npm install
+npx playwright install webkit
 npm run test:browser
 ```
 
-GitHub Actions runs the first tests on Node 18 and 22, and the browser tests in Chrome, for every push to `main` and every pull request (`.github/workflows/tests.yml`). When they pass on `main`, the same workflow publishes the site to GitHub Pages, so a push that breaks the tests never goes live. It only publishes the files the site serves, and it stops if a page points at a file that was left out.
+GitHub Actions runs the first tests on Node 18 and 22, and the browser tests in both browsers, for every push to `main` and every pull request (`.github/workflows/tests.yml`). When they pass on `main`, the same workflow publishes the site to GitHub Pages, so a push that breaks the tests never goes live. It only publishes the files the site serves, and it stops if a page points at a file that was left out.
 
 ## Lighthouse
 

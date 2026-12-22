@@ -375,6 +375,39 @@ test("a warning that names the visitor's district says so and comes first", () =
   assert.match(get({ name: "Somewhere" })[0].area, /Check the text/);
 });
 
+test("a warning with several parts shows the end for the visitor's own district", () => {
+  // as published on 22 december 2026, shortened
+  const text = "1) Thunderstorms are expected over the state of Penang (Timor Laut and Barat Daya) until 10:00 PM; Tuesday, 22 December 2026. "
+    + "2) Thunderstorms are expected over the states of Kelantan (Machang and Jeli) • Terengganu (Besut and Marang) until 12:30 AM; Wednesday, 23 December 2026.";
+  const first = warning("Thunderstorms Warning", text, undefined, "2026-12-22T22:00:00");
+  const second = warning("Thunderstorms Warning", text, undefined, "2026-12-23T00:30:00");
+  const get = (list, name, region) => core.getMalaysianWarnings(list, { name, region, country: "Malaysia" }, noon).items[0];
+
+  const marang = get([first, second], "Marang", "Terengganu");
+  assert.equal(marang.ends, "2026-12-22T16:30:00.000Z");
+  assert.equal(marang.endsNote, "");
+  assert.equal(get([first, second], "Barat Daya", "Penang").ends, "2026-12-22T14:00:00.000Z");
+  // one time for the whole state, even when the district is not known
+  assert.equal(get([first, second], "Somewhere", "Kelantan").ends, "2026-12-22T16:30:00.000Z");
+
+  // after 10 pm it is over in penang, but not in terengganu
+  const later = Date.parse("2026-12-22T22:30:00+08:00");
+  const at = (name, region) => core.getMalaysianWarnings([first, second], { name, region, country: "Malaysia" }, later);
+  assert.equal(at("Barat Daya", "Penang").items.length, 0);
+  assert.equal(at("Barat Daya", "Penang").elsewhere, 1);
+  assert.equal(at("Marang", "Terengganu").items[0].ends, "2026-12-22T16:30:00.000Z");
+
+  // a time the feed does not have is not trusted
+  const other = warning("Thunderstorms Warning", text, undefined, "2026-12-23T03:00:00");
+  assert.equal(get([first, other], "Marang", "Terengganu").ends, null);
+  assert.equal(get([first, other], "Marang", "Terengganu").endsNote, "several end times");
+
+  // nor is one of two different times for the same district
+  const twice = text.replace("Penang (Timor Laut and Barat Daya)", "Terengganu (Marang)");
+  const pair = [first, second].map((entry) => ({ ...entry, text_en: twice }));
+  assert.equal(get(pair, "Marang", "Terengganu").ends, null);
+});
+
 test("different spellings of a district match", () => {
   assert.equal(core.cleanDistrict("Daerah Johor Baharu"), core.cleanDistrict("Johor Bahru"));
   assert.equal(core.cleanDistrict("Bahagian Kuching"), "kuching");
@@ -452,6 +485,19 @@ test("storms, cold, strong sun and poor air are never called good", () => {
   assert.equal(level({ wind_speed_10m: { 9: 45 } }), 2);
   assert.equal(level({}, { time: ["2026-12-22T09:00"], us_aqi: [160] }), 2);
   assert.equal(level({}), 0);
+});
+
+test("a whole day of rain is narrowed to the driest three hours", () => {
+  const wet = Object.fromEntries(Array.from({ length: 48 }, (_, i) => [i, 90]));
+  const get = (chances) => core.getBestOutside(core.getOutsideHours(makeHours({ precipitation_probability: { ...wet, ...chances } }), null, 6));
+
+  const best = get({ 13: 75, 14: 75, 15: 75, 16: 75 });
+  assert.equal(best.level, 2);
+  // the rain at 16:00 fell in the hour before it, so 13:00 to 16:00 is the dry side
+  assert.deepEqual(best.hours.map((hour) => hour.time.slice(11, 13)), ["13", "14", "15"]);
+
+  // a good day is not narrowed
+  assert.equal(core.getBestOutside(core.getOutsideHours(makeHours(), null, 6)).hours.length, 16);
 });
 
 test("best time outside gives nothing for older saved forecasts", () => {

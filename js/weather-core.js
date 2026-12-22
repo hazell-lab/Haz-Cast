@@ -502,7 +502,7 @@
       const level = Math.max(...Object.values(levels));
 
       hours.push({
-        index: i, time: hourly.time[i], level, levels, feels, chance, uv, aqi, storm,
+        index: i, time: hourly.time[i], level, levels, feels, chance, amount, uv, aqi, storm,
         cold: cold > 0,
         reasons: Object.keys(levels).filter((name) => level > 0 && levels[name] === level)
       });
@@ -511,20 +511,42 @@
     return hours;
   }
 
-  // the longest run of the best rated hours, the earliest one when two are as long
+  // the longest run of the best rated hours, the earliest one when two are as long.
+  // when even the best hours have a problem, a whole day of them is no help,
+  // so pick the three hours in a row with the least trouble
   function getBestOutside(hours) {
     if (!hours || hours.length === 0) return null;
 
     const level = Math.min(...hours.map((hour) => hour.level));
+    const longest = 3;
     let best = [];
     let run = [];
+    const windows = [];
 
     hours.forEach((hour) => {
       const follows = run.length > 0 && run[run.length - 1].index === hour.index - 1;
       if (hour.level !== level) run = [];
       else run = follows ? [...run, hour] : [hour];
       if (run.length > best.length) best = run;
+      if (run.length >= longest) windows.push(run.slice(-longest));
     });
+
+    if (level > 0 && best.length > longest) {
+      const sum = (list, get) => list.reduce((total, hour) => total + get(hour), 0);
+      // compare the ratings first, then the rain, then how far it feels from comfortable
+      const trouble = (list) => [
+        sum(list, (hour) => sum(Object.values(hour.levels), Number)),
+        sum(list, (hour) => hour.chance + hour.amount * 10),
+        sum(list, (hour) => Math.abs(hour.feels - 22))
+      ];
+
+      best = windows
+        .map((list) => ({ list, score: trouble(list) }))
+        .reduce((least, next) => {
+          const i = next.score.findIndex((value, index) => value !== least.score[index]);
+          return i !== -1 && next.score[i] < least.score[i] ? next : least;
+        }).list;
+    }
 
     const highest = (name) => {
       const values = best.map((hour) => hour[name]).filter((value) => value != null);
@@ -612,6 +634,30 @@
     return lists.join(",").split(/,|;|&|\band\b|\bdan\b/i).map((name) => name.trim()).filter(Boolean);
   }
 
+  // a warning can have numbered parts for different areas, each with its own end:
+  // "1) ... Penang (Barat Daya) until 10:00 PM; Tuesday, 22 December 2026. 2) ... until 11:00 PM; ..."
+  // find the end for one district, or for the state when no district is given.
+  // returns null unless every part that names it gives the same time, and the feed has that time too
+  function getAreaEnd(text, state, home, feedEnds) {
+    const parts = text.split(/\s+(?=\d+\) [A-Z])/).filter((part) => (
+      home ? getListedDistricts(part, state).includes(home) : malaysianStates[state].test(part)
+    ));
+
+    const times = parts.map((part) => {
+      const found = part.match(/until \d{1,2}:\d{2} [AP]M; \w+, \d{1,2} \w+ \d{4}/gi) || [];
+      if (found.length !== 1 || part.match(/\buntil\b/gi).length !== 1) return NaN;
+
+      const [, clock, minutes, half, day, month, year] = found[0].match(/(\d+):(\d+) ([AP]M); \w+, (\d+) (\w+) (\d+)/i);
+      const hour = (Number(clock) % 12) + (half.toUpperCase() === "PM" ? 12 : 0);
+      const monthIndex = "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(month.slice(0, 3).toLowerCase()) / 3;
+      // malaysia is 8 hours ahead
+      return Date.UTC(Number(year), monthIndex, Number(day), hour - 8, Number(minutes));
+    });
+
+    const [end] = times;
+    return times.length > 0 && times.every((time) => time === end) && feedEnds.has(end) ? end : null;
+  }
+
   // pick the met malaysia warnings that matter for one place.
   // when the state or the area is unclear the warning is kept, hiding a real one would be worse
   function getMalaysianWarnings(list, city, nowMs, language = "en", t = fillText) {
@@ -619,6 +665,8 @@
     // a district is often named after its main town, so the place name counts too
     const homes = [city.district, city.name].map(cleanDistrict).filter(Boolean);
     const merged = new Map();
+    // every end time in the feed for each warning, also those that have passed
+    const feedEnds = new Map();
 
     list.forEach((entry) => {
       const issue = (entry && entry.warning_issue) || {};
@@ -632,10 +680,12 @@
       const ends = entry.valid_to ? Date.parse(`${entry.valid_to}+08:00`) : NaN;
       const issued = Date.parse(`${issue.issued}+08:00`);
       const active = Number.isNaN(ends) ? nowMs - issued < 48 * 3600000 : ends > nowMs;
-      if (!active) return;
 
       // one warning is repeated for each period it covers
       const key = `${title}|${text}`;
+      feedEnds.set(key, (feedEnds.get(key) || new Set()).add(ends));
+      if (!active) return;
+
       const known = merged.get(key);
 
       if (known) {
@@ -646,18 +696,19 @@
       merged.set(key, { title, text, entry, ends: new Set([ends]) });
     });
 
-    const all = [...merged.values()].map(({ title, text, entry, ends }) => {
+    const all = [...merged].map(([key, { title, text, entry, ends }]) => {
       const issue = entry.warning_issue || {};
       const heading = String(entry.heading_en || "");
       const states = getWarnedStates(`${title} ${heading} ${text}`);
       const named = Boolean(state) && states.includes(state);
       const sea = /\bseas?\b|\bwaters\b|\bmarine\b/i.test(`${title} ${heading}`);
-      const end = ends.size === 1 ? [...ends][0] : NaN;
       const malay = language === "ms" && issue.title_bm && entry.text_bm;
       const shownText = String(malay ? entry.text_bm : text);
 
       const districts = named && !sea ? getListedDistricts(text, state) : [];
       const home = districts.find((district) => homes.includes(cleanDistrict(district)));
+      const ownEnd = named && !sea ? getAreaEnd(text, state, home, feedEnds.get(key)) : null;
+      const end = ownEnd ?? (ends.size === 1 ? [...ends][0] : NaN);
       let area = "";
 
       if (home) {
@@ -684,16 +735,19 @@
         // the name to point out in the text
         mark: home || (named ? (shownText.match(malaysianStates[state]) || [""])[0] : ""),
         ends: Number.isNaN(end) ? null : new Date(end).toISOString(),
-        endsNote: ends.size > 1 ? t("several end times") : "",
+        endsNote: ends.size > 1 && ownEnd === null ? t("several end times") : "",
         sender: "MET Malaysia",
         language: malay ? "ms" : "en",
         home: Boolean(home),
+        // the part for this place is over, even if the warning goes on elsewhere
+        over: ownEnd !== null && ownEnd <= nowMs,
         sea,
         states
       };
     });
 
     const items = all
+      .filter((item) => !item.over)
       .filter((item) => !state || item.states.length === 0 || item.states.includes(state))
       // the visitor's own district first, warnings at sea last
       .sort((a, b) => Number(b.home) - Number(a.home) || Number(a.sea) - Number(b.sea));
@@ -743,6 +797,7 @@
     getForecastUrl,
     getPlacesUrl,
     getOutsideHours,
+    getAreaEnd,
     getBestOutside,
     getStartCity
   };

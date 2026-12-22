@@ -79,6 +79,38 @@ test("a malaysian warning names and marks the district", async ({ page }) => {
   await expect(page.locator("#outside-warning")).toContainText("official alert");
 });
 
+test.describe("locate me", () => {
+  test.use({ geolocation: { latitude: 4.76543, longitude: 103.41234 }, permissions: ["geolocation"] });
+
+  test("finds the district for warnings, and sends a rounded position", async ({ page }) => {
+    const asked = [];
+    page.on("request", (request) => {
+      if (!request.url().startsWith("http://localhost")) asked.push(request.url());
+    });
+    await openPage(page);
+    await page.locator("#location-btn").click();
+    await expect(page.locator("#city-name")).toContainText("Dungun");
+    await expect(page.locator("#alerts-block")).toContainText("Names your district, Dungun");
+    expect(asked.some((url) => url.includes("latitude=4.77"))).toBe(true);
+    expect(asked.filter((url) => url.includes("4.76"))).toEqual([]);
+  });
+});
+
+test("a place saved before districts were added gets its district", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("hazcast-favorites")) return;
+    localStorage.setItem("hazcast-favorites", JSON.stringify([
+      { name: "Shah Alam", region: "Selangor", country: "Malaysia", latitude: 3.0833, longitude: 101.5333 }
+    ]));
+  });
+  await openPage(page);
+  await page.locator("#favorites-list .city-btn").click();
+  await expect(page.locator("#city-name")).toContainText("Shah Alam");
+  await expect(page).toHaveURL(/district=Petaling/);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hazcast-favorites"))[0]);
+  expect(saved.district).toBe("Petaling");
+});
+
 test("a place without a warning is told so", async ({ page }) => {
   await openPage(page);
   await expect(page.locator("#alerts-block")).toContainText("No active MET Malaysia warning names Kuala Lumpur");

@@ -1,6 +1,6 @@
 // browser tests, run with "npm run test:browser"
-// they use the chrome that is already installed, so nothing big is downloaded
-const { defineConfig } = require("@playwright/test");
+// chrome is the one already installed. safari's engine comes from "npx playwright install webkit"
+const { defineConfig, devices } = require("@playwright/test");
 
 module.exports = defineConfig({
   testDir: __dirname,
@@ -12,13 +12,16 @@ module.exports = defineConfig({
   reporter: "list",
   use: {
     baseURL: "http://localhost:5739",
-    channel: "chrome",
     locale: "en-GB",
     colorScheme: "light",
     trace: "retain-on-failure",
     // the offline test turns the service worker back on
     serviceWorkers: "block"
   },
+  projects: [
+    { name: "chrome", use: { channel: "chrome" } },
+    { name: "iphone", use: { ...devices["iPhone 13"] } }
+  ],
   webServer: {
     command: "node server.js",
     url: "http://localhost:5739"

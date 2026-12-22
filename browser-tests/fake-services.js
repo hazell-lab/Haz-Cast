@@ -9,6 +9,7 @@ const days = [22, 23, 24, 25, 26, 27, 28].map((day) => `2026-12-${day}`);
 const places = [
   { name: "Kuala Lumpur", country: "Malaysia", admin1: "Kuala Lumpur", latitude: 3.1412, longitude: 101.68653 },
   { name: "Dungun", country: "Malaysia", admin1: "Terengganu", admin2: "Dungun", latitude: 4.77, longitude: 103.42 },
+  { name: "Shah Alam", country: "Malaysia", admin1: "Selangor", admin2: "Petaling", latitude: 3.0833, longitude: 101.5333 },
   { name: "London", country: "United Kingdom", admin1: "England", latitude: 51.50853, longitude: -0.12574 }
 ];
 
@@ -102,6 +103,14 @@ async function fakeServices(page) {
       const query = url.searchParams.get("name").toLowerCase();
       const results = places.filter((place) => place.name.toLowerCase().startsWith(query));
       return reply(results.length > 0 ? { results: results.map((place, id) => ({ id, ...place })) } : {});
+    }
+    if (url.hostname === "api.bigdatacloud.net") {
+      return reply({
+        city: "Dungun", countryName: "Malaysia", principalSubdivision: "Terengganu",
+        localityInfo: { administrative: [
+          { adminLevel: 2, name: "Malaysia" }, { adminLevel: 4, name: "Terengganu" }, { adminLevel: 6, name: "Dungun District" }
+        ] }
+      });
     }
     return route.abort();
   });

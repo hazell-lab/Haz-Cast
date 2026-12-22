@@ -5,7 +5,7 @@ const core = window.HazCore;
 const {
   signed, splitUnit, escapeHtml, getCityId, localToMs, tempColor, roundCoord, isValidCity,
   getAqiPosition, findHourIndex, getNowcast, moveItem,
-  placeToQuery, getAlertSource, getMalaysianWarnings, getForecastUrl, getPlacesUrl, getOutsideHours, getBestOutside, getStartCity, getWindUnit, getPressureUnit,
+  placeToQuery, getAlertSource, getMalaysianWarnings, getForecastUrl, getPlacesUrl, getOutsideHours, getBestOutside, getStartCity, getMalaysianState, getWindUnit, getPressureUnit,
   formatPressureChange
 } = core;
 
@@ -375,11 +375,40 @@ function makeCity(result) {
   };
 
   // malaysian warnings list districts
-  if (city.country === "Malaysia" && result.admin2) {
-    city.district = result.admin2.replace(/^(Daerah|Bahagian) /, "");
+  if (city.country === "Malaysia") {
+    city.district = (result.admin2 || "").replace(/^(Daerah|Bahagian) /, "");
   }
 
   return city;
+}
+
+// places saved before districts were added do not have one, so look it up once when they are opened.
+// an empty district means it was looked up and there is none
+async function fillDistrict(city) {
+  if (city.country !== "Malaysia" || city.district != null) return;
+  // the federal territories have no districts
+  if (["Kuala Lumpur", "Putrajaya", "Labuan"].includes(getMalaysianState(city))) return;
+
+  try {
+    const results = await getCityResults(city.name, 10);
+    // many places share a name, so it has to be in the same spot
+    const match = results.find((result) => result.country === "Malaysia"
+      && Math.abs(result.latitude - city.latitude) < 0.05 && Math.abs(result.longitude - city.longitude) < 0.05);
+    const district = match ? makeCity(match).district : "";
+
+    [city, ...favorites, ...recentSearches]
+      .filter((item) => getCityId(item) === getCityId(city))
+      .forEach((item) => { item.district = district; });
+    saveFavorites();
+    saveRecentSearches();
+
+    if (district && isCurrent(city)) {
+      updatePlaceLink(city);
+      loadAlerts(city);
+    }
+  } catch (error) {
+    console.log("could not look up the district");
+  }
 }
 
 //  weather codes
@@ -712,6 +741,7 @@ async function showCityWeather(city, saveToRecent = true) {
       addRecentSearch(city);
     }
 
+    fillDistrict(city);
     searchInput.value = "";
   } catch (error) {
     console.error(error);
@@ -1588,7 +1618,7 @@ function renderOutside() {
   } else if (best.level === 1) {
     outsideText.innerHTML = `<strong>${when}</strong> ${t("The best of the day, but watch for {reasons}.", { reasons })} ${t("At most: {facts}.", { facts })}`;
   } else {
-    outsideText.innerHTML = `<strong>${t("No good time in the next 24 hours")}</strong> ${t("The least bad is {when}, with {reasons}.", { when: `${when.charAt(0).toLowerCase()}${when.slice(1)}`, reasons })}`;
+    outsideText.innerHTML = `<strong>${t("No good time in the next 24 hours")}</strong> ${t("The least bad is {when}, with {reasons}.", { when: `${when.charAt(0).toLowerCase()}${when.slice(1)}`, reasons })} ${t("At most: {facts}.", { facts })}`;
   }
 
   // the forecast can look fine while an official warning is in force

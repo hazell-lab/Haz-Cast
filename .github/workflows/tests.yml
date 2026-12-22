@@ -30,20 +30,24 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - run: npm test
 
-  # search, units, languages, warnings, offline mode and accessibility in a real browser
+  # search, units, languages, warnings, offline mode and accessibility,
+  # in chrome and in safari's engine at iphone size
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      # chrome is already on this machine
-      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+    strategy:
+      matrix:
+        browser: [chrome, iphone]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci
-      - run: npm run test:browser
+      # chrome is already on this machine
+      - if: matrix.browser == 'iphone'
+        run: npx playwright install --with-deps webkit
+      - run: npm run test:browser -- --project=${{ matrix.browser }}
 
   deploy:
     needs: [test, browser]
