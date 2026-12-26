@@ -154,6 +154,7 @@ let recentSearches = [];
 let favoriteTemps = {};
 let suggestionResults = [];
 let searchTimer;
+let latestSuggestions = 0;
 let messageTimer;
 let latestRequest = 0;
 let lastLoaded = 0;
@@ -473,12 +474,13 @@ function getLocalTime(timezone) {
   return new Date().toLocaleTimeString(locale("en-US"), { hour: "numeric", minute: "2-digit", timeZone: timezone });
 }
 
+// these times are already on the city's clock, so the visitor's own time zone must not change them
 function formatHour(timeText) {
-  return new Date(timeText).toLocaleTimeString(locale("en-US"), { hour: "numeric" });
+  return new Date(localToMs(timeText)).toLocaleTimeString(locale("en-US"), { hour: "numeric", timeZone: "UTC" });
 }
 
 function formatClock(timeText) {
-  return new Date(timeText).toLocaleTimeString(locale("en-US"), { hour: "numeric", minute: "2-digit" });
+  return new Date(localToMs(timeText)).toLocaleTimeString(locale("en-US"), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 }
 
 function formatDayName(dateText) {
@@ -734,7 +736,7 @@ async function showCityWeather(city, saveToRecent = true) {
     const keepAir = cached && !switching ? airData : cached ? cached.air : null;
     applyData(city, data, keepAir, "live", Date.now());
     saveToCache(city, data, keepAir);
-    fillAir(city, airRequest, requestId);
+    fillAir(city, airRequest);
     loadAlerts(city);
 
     if (saveToRecent) {
@@ -770,10 +772,10 @@ async function showCityWeather(city, saveToRecent = true) {
 }
 
 // show air quality once it arrives, if the same place is still on screen
-async function fillAir(city, airRequest, requestId) {
+async function fillAir(city, airRequest) {
   const air = await airRequest;
 
-  if (requestId !== latestRequest || !air) return;
+  if (city !== currentCity || !air) return;
 
   airData = air;
   renderAir();
@@ -913,11 +915,13 @@ function fillSuggestions(cities, label, icon) {
 
 // show city suggestions
 async function showSuggestions(query) {
+  const requestId = ++latestSuggestions;
+
   try {
     const results = await getCityResults(query, 5);
 
-    // ignore old results if the user kept typing
-    if (searchInput.value.trim() !== query) {
+    // ignore old results if the user kept typing, searched, or closed the list
+    if (requestId !== latestSuggestions || searchInput.value.trim() !== query) {
       return;
     }
 
@@ -930,7 +934,7 @@ async function showSuggestions(query) {
 
     fillSuggestions(cities, t("Suggestions"), "i-pin");
   } catch (error) {
-    hideSuggestions();
+    if (requestId === latestSuggestions) hideSuggestions();
   }
 }
 
@@ -945,6 +949,9 @@ function showRecentInSearch() {
 }
 
 function hideSuggestions() {
+  // also stop the ones that are still on their way
+  clearTimeout(searchTimer);
+  latestSuggestions++;
   suggestionsPanel.hidden = true;
   suggestionsList.innerHTML = "";
   searchInput.setAttribute("aria-expanded", "false");
@@ -1002,16 +1009,24 @@ function getCurrentLocation() {
   hideMessage();
   showLoading(true);
 
-  navigator.geolocation.getCurrentPosition(handleLocationSuccess, handleLocationError, {
-    timeout: 10000,
-    maximumAge: 10 * 60 * 1000
-  });
+  // finding it can take a while. if another place is opened meanwhile, that one stays
+  const requestId = ++latestRequest;
+
+  navigator.geolocation.getCurrentPosition(
+    (position) => handleLocationSuccess(position, requestId),
+    (error) => handleLocationError(error, requestId),
+    { timeout: 10000, maximumAge: 10 * 60 * 1000 }
+  );
 }
 
-async function handleLocationSuccess(position) {
+async function handleLocationSuccess(position, requestId) {
+  if (requestId !== latestRequest) return;
+
   const latitude = roundCoord(position.coords.latitude);
   const longitude = roundCoord(position.coords.longitude);
   const place = await getPlaceName(latitude, longitude);
+
+  if (requestId !== latestRequest) return;
 
   const city = {
     name: place.name,
@@ -1030,7 +1045,9 @@ async function handleLocationSuccess(position) {
   await showCityWeather(city);
 }
 
-function handleLocationError(error) {
+function handleLocationError(error, requestId) {
+  if (requestId !== latestRequest) return;
+
   showLoading(false);
 
   if (error.code === 1) {
@@ -1378,8 +1395,8 @@ function renderHorizon() {
   // the sun's path as a smooth arch
   const points = [];
   for (let i = 0; i <= 48; i++) {
-    const t = i / 48;
-    points.push([x1 + (x2 - x1) * t, base - Math.sin(Math.PI * t) * peak]);
+    const part = i / 48;
+    points.push([x1 + (x2 - x1) * part, base - Math.sin(Math.PI * part) * peak]);
   }
 
   const path = points.map((point, index) => `${index === 0 ? "M" : "L"}${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(" ");
@@ -1396,8 +1413,7 @@ function renderHorizon() {
     donePoints.push([sunX, sunY]);
     done = `<path class="h-path-done" d="${donePoints.map((point, index) => `${index === 0 ? "M" : "L"}${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(" ")}"/>`;
     marker = `<circle class="h-sun-halo" cx="${sunX}" cy="${sunY}" r="14"/><circle class="h-sun" cx="${sunX}" cy="${sunY}" r="6"/>`;
-    const hoursLeft = Math.max(0, (set - now) / 3600000);
-    spoken = t("The sun is up. About {hours} hours of daylight left.", { hours: Math.round(hoursLeft) });
+    spoken = t("The sun is up. About {duration} of daylight left.", { duration: formatDuration((set - now) / 1000) });
   } else {
     marker = `<circle class="h-moon" cx="${nowX}" cy="${base + 12}" r="4"/>`;
     spoken = now < rise ? t("The sun has not risen yet.") : t("The sun has set.");
@@ -1989,7 +2005,7 @@ const skyMotion = (() => {
 
   function seed() {
     const density = { 1: 0.05, 2: 0.1, 3: 0.17 }[level] || 0.08;
-    const count = kind ? Math.round((width / 10) * density * 10) : 0;
+    const count = kind ? Math.round(width * density) : 0;
     particles = Array.from({ length: Math.min(count, 260) }, () => makeParticle(true));
   }
 
@@ -2086,10 +2102,11 @@ const skyMotion = (() => {
 
   // rain, drizzle and storms get rain. snow gets snow. everything else stays still
   function set(type, newLevel) {
-    const newKind = type === "rain" || type === "storm" ? (type === "storm" ? "storm" : "rain") : type === "snow" ? "snow" : null;
-    const changed = newKind !== kind || newLevel !== level;
-    kind = newKind;
-    level = type === "storm" ? 3 : newLevel;
+    const nextKind = ["rain", "storm", "snow"].includes(type) ? type : null;
+    const nextLevel = type === "storm" ? 3 : newLevel;
+    const changed = nextKind !== kind || nextLevel !== level;
+    kind = nextKind;
+    level = nextLevel;
 
     if (changed) {
       if (width === 0) resize();
@@ -2100,9 +2117,7 @@ const skyMotion = (() => {
     update();
   }
 
-  new ResizeObserver(() => {
-    resize();
-  }).observe(canvas);
+  new ResizeObserver(resize).observe(canvas);
 
   new IntersectionObserver((entries) => {
     onScreen = entries[0].isIntersecting;
@@ -2486,7 +2501,6 @@ async function refreshRadar() {
     console.log("could not refresh radar");
   }
 }
-
 
 //  masthead
 

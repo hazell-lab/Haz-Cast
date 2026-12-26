@@ -2,7 +2,7 @@
 // keeps the app itself available offline. weather data is not cached here,
 // the app saves its own copy of the last forecast per place and labels it as saved data
 
-const version = "hazcast-v3";
+const version = "hazcast-v4";
 
 const appFiles = [
   "./",
@@ -56,15 +56,17 @@ self.addEventListener("fetch", (event) => {
 
 async function networkFirst(request) {
   const cache = await caches.open(version);
+  const isPage = request.mode === "navigate";
+  // the address has the place in it, so save the page once without that part
+  const key = isPage ? request.url.split(/[?#]/)[0] : request;
 
   try {
     const response = await fetch(request);
-    if (response.ok) cache.put(request, response.clone());
+    if (response.ok) cache.put(key, response.clone());
     return response;
   } catch (error) {
-    // shared links have a query, so match the page without it
-    const saved = await cache.match(request, { ignoreSearch: request.mode === "navigate" });
-    return saved || (request.mode === "navigate" ? cache.match("./") : Response.error());
+    const saved = await cache.match(key);
+    return saved || (isPage ? cache.match("./") : Response.error());
   }
 }
 

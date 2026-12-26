@@ -121,7 +121,7 @@
     // sun
     "sunrise": "terbit",
     "sunset": "terbenam",
-    "The sun is up. About {hours} hours of daylight left.": "Matahari sudah terbit. Kira-kira {hours} jam waktu siang lagi.",
+    "The sun is up. About {duration} of daylight left.": "Matahari sudah terbit. Kira-kira {duration} waktu siang lagi.",
     "The sun has not risen yet.": "Matahari belum terbit.",
     "The sun has set.": "Matahari sudah terbenam.",
     "Sunrise {rise}, sunset {set}.": "Matahari terbit {rise}, terbenam {set}.",

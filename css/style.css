@@ -56,10 +56,7 @@
   --day-band: #f1d27a;
   --day-edge: #d9925a;
 
-  /* temperature ramp, from cold to hot */
-  --t-freeze: #6aa7c8;
-  --t-cold: #79b6b1;
-  --t-mild: #b8c37a;
+  /* from a caution to best avoided */
   --t-warm: #e6b23c;
   --t-hot: #df7a3a;
   --t-scorch: #c4462f;

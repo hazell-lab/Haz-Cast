@@ -42,7 +42,7 @@
 
       if (Number.isFinite(lat) && Number.isFinite(lon)) {
         const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
-          + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,cloud_cover,visibility,uv_index"
+          + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,visibility,uv_index"
           + "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day,visibility,wind_speed_10m,wind_direction_10m,pressure_msl,apparent_temperature,uv_index"
           + "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum,daylight_duration"
           + "&minutely_15=precipitation,precipitation_probability&forecast_minutely_15=12"
@@ -90,25 +90,25 @@
 
     <symbol id="g-sun" viewBox="0 0 24 24">
       <g fill="none" stroke="var(--g-sun, currentColor)" stroke-width="1.6" stroke-linecap="round">
-        <circle cx="12" cy="12" r="4.2" fill="var(--g-sun-fill, none)"/>
+        <circle cx="12" cy="12" r="4.2" fill="none"/>
         <path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5l1.5 1.5M17 17l1.5 1.5M5.5 18.5L7 17M17 7l1.5-1.5"/>
       </g>
     </symbol>
 
     <symbol id="g-moon" viewBox="0 0 24 24">
-      <path d="M19.4 14.7A7.6 7.6 0 1 1 9.3 4.6a6.1 6.1 0 0 0 10.1 10.1Z" fill="var(--g-moon-fill, none)" stroke="var(--g-moon, currentColor)" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M19.4 14.7A7.6 7.6 0 1 1 9.3 4.6a6.1 6.1 0 0 0 10.1 10.1Z" fill="none" stroke="var(--g-moon, currentColor)" stroke-width="1.6" stroke-linejoin="round"/>
     </symbol>
 
     <symbol id="g-cloud-sun" viewBox="0 0 24 24">
       <g mask="url(#cut-small)" fill="none" stroke="var(--g-sun, currentColor)" stroke-width="1.6" stroke-linecap="round">
-        <circle cx="9" cy="9" r="3.4" fill="var(--g-sun-fill, none)"/>
+        <circle cx="9" cy="9" r="3.4" fill="none"/>
         <path d="M9 2.4v1.6M2.4 9h1.6M4.3 4.3l1.1 1.1M13.7 4.3l-1.1 1.1M4.3 13.7l1.1-1.1"/>
       </g>
       <use href="#cloud-small" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
     </symbol>
 
     <symbol id="g-cloud-moon" viewBox="0 0 24 24">
-      <path mask="url(#cut-small)" d="M14.2 10.2A5.6 5.6 0 1 1 6.8 3.2a4.4 4.4 0 0 0 7.4 7Z" fill="var(--g-moon-fill, none)" stroke="var(--g-moon, currentColor)" stroke-width="1.6" stroke-linejoin="round"/>
+      <path mask="url(#cut-small)" d="M14.2 10.2A5.6 5.6 0 1 1 6.8 3.2a4.4 4.4 0 0 0 7.4 7Z" fill="none" stroke="var(--g-moon, currentColor)" stroke-width="1.6" stroke-linejoin="round"/>
       <use href="#cloud-small" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
     </symbol>
 
@@ -137,7 +137,7 @@
 
     <symbol id="g-showers" viewBox="0 0 24 24">
       <g mask="url(#cut-high)" fill="none" stroke="var(--g-sun, currentColor)" stroke-width="1.6" stroke-linecap="round">
-        <circle cx="17.5" cy="6" r="2.8" fill="var(--g-sun-fill, none)"/>
+        <circle cx="17.5" cy="6" r="2.8" fill="none"/>
         <path d="M17.5 1.2v1M21.8 6h1M20.6 2.9l.7-.7"/>
       </g>
       <use href="#cloud-high" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>

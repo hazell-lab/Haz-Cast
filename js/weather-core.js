@@ -128,9 +128,8 @@
 
   // "12 h 4 min"
   function formatDuration(seconds, t = fillText) {
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.round((seconds % 3600) / 60);
-    return t("{hours} h {minutes} min", { hours, minutes });
+    const total = Math.round(seconds / 60);
+    return t("{hours} h {minutes} min", { hours: Math.floor(total / 60), minutes: total % 60 });
   }
 
   // mix between two hex colors
@@ -141,7 +140,7 @@
     return `rgb(${mixed.join(", ")})`;
   }
 
-  // color for a temperature in celsius, from the ramp in the css
+  // color for a temperature in celsius, from cold to hot
   const tempStops = [
     [-5, "6aa7c8"],
     [5, "79b6b1"],
@@ -372,14 +371,12 @@
     "relative_humidity_2m",
     "apparent_temperature",
     "is_day",
-    "precipitation",
     "weather_code",
     "pressure_msl",
     "wind_speed_10m",
     "wind_direction_10m",
     "wind_gusts_10m",
     "dew_point_2m",
-    "cloud_cover",
     "visibility",
     "uv_index"
   ];
@@ -636,21 +633,24 @@
 
   // a warning can have numbered parts for different areas, each with its own end:
   // "1) ... Penang (Barat Daya) until 10:00 PM; Tuesday, 22 December 2026. 2) ... until 11:00 PM; ..."
+  // rain warnings number them "I) II)" and may give only the day, which means the end of it.
   // find the end for one district, or for the state when no district is given.
   // returns null unless every part that names it gives the same time, and the feed has that time too
   function getAreaEnd(text, state, home, feedEnds) {
-    const parts = text.split(/\s+(?=\d+\) [A-Z])/).filter((part) => (
+    const parts = text.split(/\s+(?=(?:\d+|[IVX]+)\) [A-Z])/).filter((part) => (
       home ? getListedDistricts(part, state).includes(home) : malaysianStates[state].test(part)
     ));
 
     const times = parts.map((part) => {
-      const found = part.match(/until \d{1,2}:\d{2} [AP]M; \w+, \d{1,2} \w+ \d{4}/gi) || [];
-      if (found.length !== 1 || part.match(/\buntil\b/gi).length !== 1) return NaN;
+      const found = part.match(/\buntil (?:(\d{1,2}):(\d{2}) ([AP]M); )?\w+, (\d{1,2}) (\w+) (\d{4})/i);
+      if (!found || part.match(/\buntil\b/gi).length !== 1) return NaN;
 
-      const [, clock, minutes, half, day, month, year] = found[0].match(/(\d+):(\d+) ([AP]M); \w+, (\d+) (\w+) (\d+)/i);
-      const hour = (Number(clock) % 12) + (half.toUpperCase() === "PM" ? 12 : 0);
+      const [, clock, minutes, half, day, month, year] = found;
       const monthIndex = "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(month.slice(0, 3).toLowerCase()) / 3;
       // malaysia is 8 hours ahead
+      if (!clock) return Date.UTC(Number(year), monthIndex, Number(day), 23 - 8, 59, 59);
+
+      const hour = (Number(clock) % 12) + (half.toUpperCase() === "PM" ? 12 : 0);
       return Date.UTC(Number(year), monthIndex, Number(day), hour - 8, Number(minutes));
     });
 
@@ -730,7 +730,7 @@
         headline: "",
         area,
         // put each numbered part on its own line
-        description: shownText.replace(/\s+(?=(?:SECTION|SEKSYEN) [A-Z]:|\d+\) [A-Z])/g, "\n"),
+        description: shownText.replace(/\s+(?=(?:SECTION|SEKSYEN) [A-Z]:|(?:\d+|[IVX]+)\) [A-Z])/g, "\n"),
         instruction: String((malay ? entry.instruction_bm : entry.instruction_en) || ""),
         // the name to point out in the text
         mark: home || (named ? (shownText.match(malaysianStates[state]) || [""])[0] : ""),
@@ -793,11 +793,9 @@
     placeToQuery,
     queryToPlace,
     isInUsCoverage,
-    weatherUrl,
     getForecastUrl,
     getPlacesUrl,
     getOutsideHours,
-    getAreaEnd,
     getBestOutside,
     getStartCity
   };

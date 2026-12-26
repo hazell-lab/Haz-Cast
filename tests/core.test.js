@@ -98,6 +98,7 @@ test("time helpers", () => {
   assert.equal(core.formatAge(3 * 3600000), "3 h ago");
   assert.equal(core.formatAge(72 * 3600000), "3 days ago");
   assert.equal(core.formatDuration(12 * 3600 + 4 * 60), "12 h 4 min");
+  assert.equal(core.formatDuration(12 * 3600 - 10), "12 h 0 min");
   const hours = ["2026-01-01T09:00", "2026-01-01T10:00", "2026-01-01T11:00"];
   assert.equal(core.findHourIndex("2026-01-01T10:45", hours), 1);
   assert.equal(core.findHourIndex("2026-01-02T10:45", hours), 0);
@@ -512,4 +513,24 @@ test("saved places are asked for together", () => {
   const url = new URL(core.getPlacesUrl([{ latitude: 3.14, longitude: 101.69 }, { latitude: 5.33, longitude: 103.14 }]));
   assert.equal(url.searchParams.get("latitude"), "3.14,5.33");
   assert.equal(url.searchParams.get("longitude"), "101.69,103.14");
+});
+
+test("a rain warning ends on the day given for your own part", () => {
+  // a real warning from 26 december 2026
+  const text = "CONTINUOUS RAIN WARNING (ALERT) I) Continuous rain is expected to occur over the states of Terengganu • Pahang (Kuantan, Pekan and Rompin) • Johor (Mersing and Kota Tinggi) until Sunday, 27 December 2026. II) Continuous rain is expected to occur over the state of Sarawak: Samarahan, Serian, Kuching, Betong (Pusa and Kabong), Sri Aman (Lingga and Pantu) within the period of Monday, 28 December 2026 until Tuesday, 29 December 2026.";
+  const list = ["2026-12-27T23:59:59", "2026-12-29T23:59:59"].map((end) => ({
+    warning_issue: { issued: "2026-12-26T14:00:00", title_en: "Continuous Rain Warning" }, valid_to: end, heading_en: "CONTINUOUS RAIN WARNING (ALERT)", text_en: text
+  }));
+  const read = (name, region, time) => core.getMalaysianWarnings(list, { name, region, country: "Malaysia", district: name }, Date.parse(time)).items;
+
+  const [kuantan] = read("Kuantan", "Pahang", "2026-12-26T21:00:00+08:00");
+  assert.equal(kuantan.area, "Names your district, Kuantan.");
+  assert.equal(kuantan.ends, "2026-12-27T15:59:59.000Z");
+  assert.equal(kuantan.endsNote, "");
+  assert.equal(kuantan.description.split("\n").length, 3);
+
+  assert.equal(read("Kuching", "Sarawak", "2026-12-26T21:00:00+08:00")[0].ends, "2026-12-29T15:59:59.000Z");
+  // over on the east coast, still on in sarawak
+  assert.equal(read("Kuantan", "Pahang", "2026-12-28T09:00:00+08:00").length, 0);
+  assert.equal(read("Kuching", "Sarawak", "2026-12-28T09:00:00+08:00").length, 1);
 });

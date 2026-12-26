@@ -15,8 +15,8 @@ const places = [
 
 const current = {
   time: "2026-12-22T12:00", temperature_2m: 31, relative_humidity_2m: 70, apparent_temperature: 36, is_day: 1,
-  precipitation: 0, weather_code: 2, pressure_msl: 1010, wind_speed_10m: 18, wind_direction_10m: 45, wind_gusts_10m: 30,
-  dew_point_2m: 25, cloud_cover: 40, visibility: 12000, uv_index: 9
+  weather_code: 2, pressure_msl: 1010, wind_speed_10m: 18, wind_direction_10m: 45, wind_gusts_10m: 30,
+  dew_point_2m: 25, visibility: 12000, uv_index: 9
 };
 
 const daily = {

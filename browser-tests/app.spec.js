@@ -54,6 +54,34 @@ test("search says so when a city does not exist", async ({ page }) => {
   await expect(page.locator("#city-name")).toContainText("Kuala Lumpur");
 });
 
+test("suggestions stay closed after searching with enter", async ({ page }) => {
+  await openPage(page);
+  // a slow forecast leaves time for late suggestions to open over the page
+  await page.route("https://api.open-meteo.com/**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.fallback();
+  });
+  await page.locator("#search-input").fill("london");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#city-name")).toContainText("London");
+  await expect(page.locator("#suggestions-panel")).toBeHidden();
+});
+
+test("air quality still arrives when a search fails", async ({ page }) => {
+  let sendAir;
+  const wait = new Promise((resolve) => { sendAir = resolve; });
+  await page.route("https://air-quality-api.open-meteo.com/**", async (route) => {
+    await wait;
+    await route.fallback();
+  });
+  await openPage(page);
+  await page.locator("#search-input").fill("qqqq");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#message")).toContainText("City not found");
+  sendAir();
+  await expect(page.locator("#air-panel")).toContainText("PM2.5");
+});
+
 test("units change and are remembered", async ({ page }) => {
   await openPage(page);
   await page.locator("#unit-f").click();
@@ -94,6 +122,22 @@ test.describe("locate me", () => {
     expect(asked.some((url) => url.includes("latitude=4.77"))).toBe(true);
     expect(asked.filter((url) => url.includes("4.76"))).toEqual([]);
   });
+});
+
+test("a place chosen while the location is being found stays open", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.geolocation.getCurrentPosition = (found) => {
+      window.findMe = () => found({ coords: { latitude: 4.77, longitude: 103.41 } });
+    };
+  });
+  await openPage(page);
+  await page.locator("#location-btn").click();
+  await page.locator("#search-input").fill("lond");
+  await page.locator("#suggestions button").click();
+  await expect(page.locator("#city-name")).toContainText("London");
+  await page.evaluate(() => window.findMe());
+  await page.waitForTimeout(500);
+  await expect(page.locator("#city-name")).toContainText("London");
 });
 
 test("a place saved before districts were added gets its district", async ({ page }) => {
@@ -146,6 +190,16 @@ test.describe("a browser set to malay", () => {
   });
 });
 
+test.describe("a visitor whose clocks change", () => {
+  test.use({ timezoneId: "America/New_York" });
+
+  test("sees the city's own hours", async ({ page }) => {
+    await openPage(page);
+    // new york skips 2 am on this day, other cities do not
+    expect(await page.evaluate(() => [formatHour("2026-03-08T02:00"), formatClock("2026-03-08T02:15")])).toEqual(["2 AM", "2:15 AM"]);
+  });
+});
+
 test("best time outside avoids the heat and the rain", async ({ page }) => {
   await openPage(page);
   await expect(page.locator("#outside-text")).toContainText("Today, 6 PM to 10 PM");
@@ -191,6 +245,19 @@ test.describe("offline", () => {
     // the malay words are saved too
     await page.locator("#language-btn").click();
     await expect(page.locator("#details-title")).toHaveText("Bacaan");
+  });
+
+  test("one copy of the page is saved, not one for every place", async ({ page }) => {
+    await openPage(page);
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.goto(dungun);
+    await page.goto("/?place=London&country=United+Kingdom&lat=51.51&lon=-0.13");
+    await page.waitForTimeout(500);
+    const saved = await page.evaluate(async () => {
+      const cache = await caches.open((await caches.keys())[0]);
+      return (await cache.keys()).map((request) => request.url).filter((url) => url.includes("?"));
+    });
+    expect(saved).toEqual([]);
   });
 });
 
