@@ -616,19 +616,49 @@
       .trim();
   }
 
-  // the districts a warning lists in brackets after a state: "Terengganu (Marang and Dungun)".
+  // the districts a warning lists after a state: "Terengganu (Marang and Dungun)",
+  // or "Sarawak: Serian, Kuching, Kapit (Song and Belaga)" where only parts of Kapit are meant.
   // empty when the state is also named without a list, because then all of it may be meant
   function getListedDistricts(text, state) {
-    const pattern = new RegExp(`${malaysianStates[state].source}\\s*(\\([^)]*\\))?`, "gi");
-    const lists = [];
+    const list = "\\((?<inside>[^)]*)\\)|:(?<after>(?:[^().•]|\\([^)]*\\))*?)(?=\\s+(?:until|within|from)\\b|\\s*[•.]|$)";
+    const pattern = new RegExp(`${malaysianStates[state].source}\\s*(?:${list})?`, "gi");
+    const split = (names) => names.split(/,|;|&|\band\b|\bdan\b/i).map((name) => name.trim()).filter(Boolean);
+    const districts = [];
+    const partly = [];
 
     for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
-      const list = match[match.length - 1];
-      if (!list || !list.startsWith("(")) return [];
-      lists.push(list.slice(1, -1));
+      const { inside, after } = match.groups;
+      if (inside == null && after == null) return { districts: [], partly: [] };
+
+      const rest = (inside ?? after).replace(/([^,()]+)\(([^)]*)\)/g, (whole, name, parts) => {
+        partly.push(...split(name));
+        districts.push(...split(parts));
+        return "";
+      });
+      districts.push(...split(rest));
     }
 
-    return lists.join(",").split(/,|;|&|\band\b|\bdan\b/i).map((name) => name.trim()).filter(Boolean);
+    return { districts, partly };
+  }
+
+  // whether a part of a warning names this district, or the state when no district is given
+  function namesArea(part, state, district) {
+    if (!district) return malaysianStates[state].test(part);
+    const { districts, partly } = getListedDistricts(part, state);
+    return districts.includes(district) || partly.includes(district);
+  }
+
+  // a rain warning can have a section for each level: "SECTION A: CONTINUOUS RAIN WARNING (DANGER) ..."
+  // find the heading of the most serious one for this place, in english and in the shown language
+  function getAreaHeading(text, shownText, state, district) {
+    const split = (value) => value.split(/\s+(?=(?:SECTION|SEKSYEN) [A-Z]:)/);
+    const heading = (section) => (section.match(/^(?:SECTION|SEKSYEN) [A-Z]: ([^()]+\([^)]+\))/) || ["", ""])[1];
+    const sections = split(text);
+    const own = sections.filter((section) => heading(section) && namesArea(section, state, district));
+    const worst = own.find((section) => /danger/i.test(heading(section))) || own.find((section) => /severe/i.test(heading(section))) || own[0];
+    if (!worst) return null;
+
+    return { english: heading(worst), shown: heading(split(shownText)[sections.indexOf(worst)] || "") };
   }
 
   // a warning can have numbered parts for different areas, each with its own end:
@@ -636,10 +666,8 @@
   // rain warnings number them "I) II)" and may give only the day, which means the end of it.
   // find the end for one district, or for the state when no district is given.
   // returns null unless every part that names it gives the same time, and the feed has that time too
-  function getAreaEnd(text, state, home, feedEnds) {
-    const parts = text.split(/\s+(?=(?:\d+|[IVX]+)\) [A-Z])/).filter((part) => (
-      home ? getListedDistricts(part, state).includes(home) : malaysianStates[state].test(part)
-    ));
+  function getAreaEnd(text, state, district, feedEnds) {
+    const parts = text.split(/\s+(?=SECTION [A-Z]:|(?:\d+|[IVX]+)\) [A-Z])/).filter((part) => namesArea(part, state, district));
 
     const times = parts.map((part) => {
       const found = part.match(/\buntil (?:(\d{1,2}):(\d{2}) ([AP]M); )?\w+, (\d{1,2}) (\w+) (\d{4})/i);
@@ -705,14 +733,20 @@
       const malay = language === "ms" && issue.title_bm && entry.text_bm;
       const shownText = String(malay ? entry.text_bm : text);
 
-      const districts = named && !sea ? getListedDistricts(text, state) : [];
-      const home = districts.find((district) => homes.includes(cleanDistrict(district)));
-      const ownEnd = named && !sea ? getAreaEnd(text, state, home, feedEnds.get(key)) : null;
+      const { districts, partly } = named && !sea ? getListedDistricts(text, state) : { districts: [], partly: [] };
+      const isHome = (district) => homes.includes(cleanDistrict(district));
+      const home = districts.find(isHome);
+      // only some places in the visitor's division are named
+      const partHome = home ? undefined : partly.find(isHome);
+      const level = named && !sea ? getAreaHeading(text, shownText, state, home || partHome) : null;
+      const ownEnd = named && !sea ? getAreaEnd(text, state, home || partHome, feedEnds.get(key)) : null;
       const end = ownEnd ?? (ends.size === 1 ? [...ends][0] : NaN);
       let area = "";
 
       if (home) {
         area = t("Names your district, {place}.", { place: home });
+      } else if (partHome) {
+        area = t("Names parts of {place}. Check the text for the exact area.", { place: partHome });
       } else if (named && sea) {
         area = t("For the sea off {state}. The text says which waters.", { state });
       } else if (districts.length > 0 && city.district) {
@@ -725,15 +759,15 @@
 
       return {
         event: String(malay ? issue.title_bm : title),
-        severity: /\b(danger|severe|red)\b/i.test(`${title} ${heading}`) ? "severe" : "",
-        // the heading gives the highest level anywhere in the text, which may not be the level here
-        headline: "",
+        severity: /\b(danger|severe|red)\b/i.test(level ? level.english : `${title} ${heading}`) ? "severe" : "",
+        // the warning's own heading gives the highest level anywhere in it, which may not be the level here
+        headline: level && (home || partHome) ? level.shown : "",
         area,
         // put each numbered part on its own line
         description: shownText.replace(/\s+(?=(?:SECTION|SEKSYEN) [A-Z]:|(?:\d+|[IVX]+)\) [A-Z])/g, "\n"),
         instruction: String((malay ? entry.instruction_bm : entry.instruction_en) || ""),
         // the name to point out in the text
-        mark: home || (named ? (shownText.match(malaysianStates[state]) || [""])[0] : ""),
+        mark: home || partHome || (named ? (shownText.match(malaysianStates[state]) || [""])[0] : ""),
         ends: Number.isNaN(end) ? null : new Date(end).toISOString(),
         endsNote: ends.size > 1 && ownEnd === null ? t("several end times") : "",
         sender: "MET Malaysia",

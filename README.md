@@ -22,6 +22,7 @@ You can save places, revisit recent searches, use your current location, switch 
 - Radar map: the past two hours of real radar from RainViewer with a play/pause timeline, loaded only when you open it
 - Official alerts from the US National Weather Service and MET Malaysia, with the full text; elsewhere the page says plainly that it cannot show them
 - In Malaysia, a warning that names your district says so, comes first and has the name underlined
+- When a warning has several levels, such as Alert, Severe and Danger, HazCast shows the one for your district
 - English and Bahasa Melayu, with MET Malaysia's own Malay warning text; the first visit follows the browser's language
 - Best time outside: the next 24 hours rated for rain, heat, UV, air quality and wind, with the best stretch named and the reason shown
 - Saved places side by side, once there are two or more

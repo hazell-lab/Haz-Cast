@@ -275,6 +275,7 @@
     "Issued by {source}.": "Dikeluarkan oleh {source}.",
     "Full details on {site}": "Maklumat penuh di {site}",
     "Names your district, {place}.": "Menyebut daerah anda, {place}.",
+    "Names parts of {place}. Check the text for the exact area.": "Menyebut sebahagian {place}. Semak teks untuk kawasan yang tepat.",
     "Names parts of {state}, but {district} is not in its list of districts.": "Menyebut sebahagian {state}, tetapi {district} tiada dalam senarai daerahnya.",
     "Names {state}. Check the text for the exact area.": "Menyebut {state}. Semak teks untuk kawasan yang tepat.",
     "For the sea off {state}. The text says which waters.": "Untuk perairan {state}. Teks menyatakan perairan yang terlibat.",

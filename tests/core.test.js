@@ -534,3 +534,60 @@ test("a rain warning ends on the day given for your own part", () => {
   assert.equal(read("Kuantan", "Pahang", "2026-12-28T09:00:00+08:00").length, 0);
   assert.equal(read("Kuching", "Sarawak", "2026-12-28T09:00:00+08:00").length, 1);
 });
+
+test("sarawak lists its districts after a colon", () => {
+  // two real warnings from 26 december 2026
+  const storm = {
+    warning_issue: { issued: "2026-12-26T21:00:00", title_en: "Thunderstorms Warning" }, valid_to: "2026-12-26T23:00:00", heading_en: "THUNDERSTORMS WARNING",
+    text_en: "Thunderstorms, heavy rain and strong winds are expected over the states of Perak (Batang Padang and Hulu Perak) • Pahang (Jerantut, Lipis and Cameron Highlands) • Sarawak: Samarahan, Serian, Kuching, Kapit (Bukit Mabong, Song and Belaga) until 11:00 PM; Saturday, 26 December 2026."
+  };
+  const rain = {
+    warning_issue: { issued: "2026-12-26T14:00:00", title_en: "Continuous Rain Warning" }, valid_to: "2026-12-29T23:59:59", heading_en: "CONTINUOUS RAIN WARNING (ALERT)",
+    text_en: "I) Continuous rain is expected to occur over the states of Terengganu until Sunday, 27 December 2026. II) Continuous rain is expected to occur over the state of Sarawak: Samarahan, Serian, Kuching, Betong (Pusa and Kabong), Sri Aman (Lingga and Pantu) within the period of Monday, 28 December 2026 until Tuesday, 29 December 2026."
+  };
+  const read = (warning, name, district, region = "Sarawak") => core.getMalaysianWarnings(
+    [warning], { name, region, country: "Malaysia", district }, Date.parse("2026-12-26T21:30:00+08:00")
+  ).items[0];
+
+  const kuching = read(storm, "Kuching", "Kuching");
+  assert.equal(kuching.area, "Names your district, Kuching.");
+  assert.equal(kuching.mark, "Kuching");
+  assert.equal(kuching.ends, "2026-12-26T15:00:00.000Z");
+  assert.equal(read(storm, "Belaga", "Belaga").area, "Names your district, Belaga.");
+  assert.equal(read(storm, "Kapit", "Kapit").area, "Names parts of Kapit. Check the text for the exact area.");
+  assert.equal(read(storm, "Miri", "Miri").area, "Names parts of Sarawak, but Miri is not in its list of districts.");
+  // the lists in brackets still work next to it
+  assert.equal(read(storm, "Lipis", "Lipis", "Pahang").area, "Names your district, Lipis.");
+
+  assert.equal(read(rain, "Samarahan", "Samarahan").area, "Names your district, Samarahan.");
+  assert.equal(read(rain, "Lingga", "Sri Aman").area, "Names your district, Lingga.");
+  assert.equal(read(rain, "Sri Aman", "Sri Aman").ends, "2026-12-29T15:59:59.000Z");
+});
+
+test("a warning with several levels shows the one for your district", () => {
+  // a real warning from 26 december 2026, 10:10 pm
+  const text = "SECTION A: CONTINUOUS RAIN WARNING (DANGER) Continuous torrential rain is expected to occur over the state of Pahang (Kuantan) until Sunday, 27 December 2026. SECTION B: CONTINUOUS RAIN WARNING (SEVERE) Continuous heavy rain is expected to occur over the states of Terengganu (Dungun and Kemaman) • Pahang (Pekan) until Sunday, 27 December 2026. SECTION C: CONTINUOUS RAIN WARNING (ALERT) I) Continuous rain is expected to occur over the states of Terengganu (Hulu Terengganu, Besut, Setiu, Kuala Nerus, Kuala Terengganu, Marang and Kemaman) • Pahang (Jerantut, Rompin and Maran) • Johor (Mersing and Kota Tinggi) until Sunday, 27 December 2026. II) Continuous rain is expected to occur over the state of Sarawak: Samarahan, Serian, Kuching, Betong (Pusa and Kabong), Sri Aman (Lingga and Pantu) within the period of Monday, 28 December 2026 until Tuesday, 29 December 2026.";
+  const malayText = "SEKSYEN A: AMARAN HUJAN BERTERUSAN (BAHAYA) Hujan sangat lebat berterusan dijangka berlaku di negeri Pahang (Kuantan) sehingga Ahad, 27 Disember 2026. SEKSYEN B: AMARAN HUJAN BERTERUSAN (BURUK) Hujan lebat berterusan dijangka berlaku di negeri Terengganu (Dungun dan Kemaman) • Pahang (Pekan) sehingga Ahad, 27 Disember 2026. SEKSYEN C: AMARAN HUJAN BERTERUSAN (WASPADA) I) Hujan berterusan dijangka berlaku di negeri Terengganu (Hulu Terengganu, Besut, Setiu, Kuala Nerus, Kuala Terengganu, Marang dan Kemaman) • Pahang (Jerantut, Rompin dan Maran) • Johor (Mersing dan Kota Tinggi) sehingga Ahad, 27 Disember 2026. II) Hujan berterusan dijangka berlaku di negeri Sarawak: Samarahan, Serian, Kuching, Betong (Pusa dan Kabong), Sri Aman (Lingga dan Pantu) dalam tempoh Isnin, 28 Disember 2026 sehingga Selasa, 29 Disember 2026.";
+  const list = ["2026-12-27T23:59:59", "2026-12-29T23:59:59"].map((end) => ({
+    warning_issue: { issued: "2026-12-26T22:10:00", title_en: "Continuous Rain Warning", title_bm: "Amaran Hujan Berterusan" },
+    valid_to: end, heading_en: "CONTINUOUS RAIN WARNING (DANGER)", text_en: text, text_bm: malayText
+  }));
+  const read = (name, region, language) => core.getMalaysianWarnings(
+    list, { name, region, country: "Malaysia", district: name }, Date.parse("2026-12-26T22:30:00+08:00"), language
+  ).items[0];
+
+  const kuantan = read("Kuantan", "Pahang");
+  assert.equal(kuantan.headline, "CONTINUOUS RAIN WARNING (DANGER)");
+  assert.equal(kuantan.severity, "severe");
+  assert.equal(kuantan.ends, "2026-12-27T15:59:59.000Z");
+  assert.equal(read("Kuantan", "Pahang", "ms").headline, "AMARAN HUJAN BERTERUSAN (BAHAYA)");
+
+  // named at two levels, so the worse one counts
+  assert.equal(read("Kemaman", "Terengganu").headline, "CONTINUOUS RAIN WARNING (SEVERE)");
+  // the danger is on the other side of the sea
+  assert.equal(read("Kuching", "Sarawak").headline, "CONTINUOUS RAIN WARNING (ALERT)");
+  assert.equal(read("Kuching", "Sarawak").severity, "");
+  assert.equal(read("Kuching", "Sarawak").ends, "2026-12-29T15:59:59.000Z");
+  // not in a list, so no level is claimed for it
+  assert.equal(read("Bentong", "Pahang").headline, "");
+});
